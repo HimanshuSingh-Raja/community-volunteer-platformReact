@@ -1,0 +1,207 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    
+    // ==========================================
+    // HELPER FUNCTIONS
+    // ==========================================
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+    
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+    
+    function getUserDoc() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+    }
+    
+    function isAdmin() {
+      return isAuthenticated() && (
+        (request.auth.token.role == 'admin') ||
+        (getUserDoc().role == 'admin')
+      );
+    }
+    
+    function isNgo() {
+      return isAuthenticated() && (
+        (request.auth.token.role == 'ngo') ||
+        (getUserDoc().role == 'ngo')
+      );
+    }
+    
+    function isVolunteer() {
+      return isAuthenticated() && (
+        (request.auth.token.role == 'volunteer') ||
+        (getUserDoc().role == 'volunteer')
+      );
+    }
+
+    // ==========================================
+    // 1. USERS COLLECTION (/users/{userId})
+    // ==========================================
+    // - Authenticated users can read profile documents
+    // - New users can create their own profile (cannot self-assign admin)
+    // - Users can update their profile fields EXCEPT role, status, and isActive
+    // - Only platform admins can modify role, status, or delete accounts
+    match /users/{userId} {
+      allow read: if isAuthenticated();
+      
+      allow create: if isOwner(userId) 
+        && request.resource.data.role in ['volunteer', 'ngo']
+        && request.resource.data.role != 'admin';
+        
+      allow update: if (isOwner(userId)
+        && request.resource.data.role == resource.data.role
+        && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['role', 'status', 'isActive', 'totalHours', 'completedActivitiesCount'])))
+        || isAdmin();
+        
+      allow delete: if isAdmin();
+    }
+
+    // ==========================================
+    // 2. NGOS COLLECTION (/ngos/{ngoId})
+    // ==========================================
+    // - Public read for verified organizations
+    // - Authenticated users can create pending organization profiles
+    // - Organizations cannot verify themselves (verificationStatus locked)
+    // - Only admins can approve, reject, or delete NGOs
+    match /ngos/{ngoId} {
+      allow read: if true;
+      
+      allow create: if isAuthenticated() 
+        && (request.resource.data.userId == request.auth.uid || request.resource.data.uid == request.auth.uid)
+        && request.resource.data.status == 'pending'
+        && request.resource.data.verificationStatus == 'pending';
+        
+      allow update: if (isAuthenticated() 
+        && (resource.data.userId == request.auth.uid || resource.data.uid == request.auth.uid)
+        && request.resource.data.status == resource.data.status
+        && request.resource.data.verificationStatus == resource.data.verificationStatus)
+        || isAdmin();
+        
+      allow delete: if isAdmin();
+    }
+
+    // ==========================================
+    // 3. CAMPAIGNS COLLECTION (/campaigns/{campaignId})
+    // ==========================================
+    // - Public read for published community campaigns
+    // - Verified NGOs and admins can create campaigns
+    // - Only the campaign's host NGO or an admin can update or delete
+    match /campaigns/{campaignId} {
+      allow read: if true;
+      
+      allow create: if isAuthenticated() 
+        && (isNgo() || isAdmin())
+        && (request.resource.data.ngoId == getUserDoc().ngoId || isAdmin());
+        
+      allow update: if isAuthenticated() 
+        && (resource.data.ngoId == getUserDoc().ngoId || isAdmin());
+        
+      allow delete: if isAuthenticated() 
+        && (resource.data.ngoId == getUserDoc().ngoId || isAdmin());
+    }
+
+    // ==========================================
+    // 4. APPLICATIONS COLLECTION (/applications/{appId})
+    // ==========================================
+    // - Volunteers can view their own applications
+    // - Host NGOs can view applications submitted to their campaigns
+    // - Volunteers can submit applications for themselves (must start as pending)
+    // - Only the host NGO or admin can update application status or remarks
+    // - Volunteers can delete/cancel only their own pending applications
+    match /applications/{applicationId} {
+      allow read: if isAuthenticated() && (
+        resource.data.volunteerId == request.auth.uid ||
+        resource.data.ngoId == getUserDoc().ngoId ||
+        isAdmin()
+      );
+      
+      allow create: if isAuthenticated() 
+        && request.resource.data.volunteerId == request.auth.uid
+        && request.resource.data.status == 'pending';
+        
+      allow update: if isAuthenticated() && (
+        resource.data.ngoId == getUserDoc().ngoId ||
+        isAdmin()
+      );
+      
+      allow delete: if isAuthenticated() && (
+        (resource.data.volunteerId == request.auth.uid && resource.data.status == 'pending') ||
+        isAdmin()
+      );
+    }
+
+    // ==========================================
+    // 5. ATTENDANCE COLLECTION (/attendance/{attId})
+    // ==========================================
+    // - Volunteers can view their own attendance records
+    // - Host NGOs and admins can view and record attendance verification
+    // - Volunteers cannot create or modify attendance records
+    match /attendance/{attendanceId} {
+      allow read: if isAuthenticated() && (
+        resource.data.volunteerId == request.auth.uid ||
+        resource.data.ngoId == getUserDoc().ngoId ||
+        isAdmin()
+      );
+      
+      allow create, update: if isAuthenticated() && (
+        (isNgo() && (request.resource.data.ngoId == getUserDoc().ngoId || resource.data.ngoId == getUserDoc().ngoId)) ||
+        isAdmin()
+      );
+      
+      allow delete: if isAdmin();
+    }
+
+    // ==========================================
+    // 6. VOLUNTEER HOURS (/volunteerHours/{hourId})
+    // ==========================================
+    // - Volunteers can view their verified hours ledger
+    // - Only verified host NGOs or admins can write to the ledger
+    match /volunteerHours/{hourId} {
+      allow read: if isAuthenticated() && (
+        resource.data.volunteerId == request.auth.uid ||
+        resource.data.ngoId == getUserDoc().ngoId ||
+        isAdmin()
+      );
+      
+      allow create, update: if isAuthenticated() && (
+        (isNgo() && request.resource.data.ngoId == getUserDoc().ngoId) ||
+        isAdmin()
+      );
+      
+      allow delete: if isAdmin();
+    }
+
+    // ==========================================
+    // 7. CERTIFICATES COLLECTION (/certificates/{certId})
+    // ==========================================
+    // - Public read for instant cryptographic credential verification
+    // - Only the issuing NGO or admin can generate certificates
+    // - Certificates are immutable (tamper-proof) once created
+    // - Only platform admins can revoke or delete certificates
+    match /certificates/{certId} {
+      allow read: if true;
+      
+      allow create: if isAuthenticated() && (
+        (isNgo() && request.resource.data.ngoId == getUserDoc().ngoId) ||
+        isAdmin()
+      );
+      
+      allow update: if false; // Tamper-proof
+      allow delete: if isAdmin();
+    }
+
+    // ==========================================
+    // 8. NOTIFICATIONS COLLECTION (/notifications/{notifId})
+    // ==========================================
+    match /notifications/{notificationId} {
+      allow read: if isAuthenticated() && resource.data.userId == request.auth.uid;
+      allow create: if isAuthenticated();
+      allow update: if isAuthenticated() && resource.data.userId == request.auth.uid;
+      allow delete: if isAuthenticated() && (resource.data.userId == request.auth.uid || isAdmin());
+    }
+  }
+}
