@@ -15,8 +15,8 @@ function base64UrlToUint8Array(str) {
 function getSessionSecret() {
   return (
     process.env.SESSION_SECRET ||
-    `${process.env.NEXT_PUBLIC_FIREBASE_API_KEY || "impactbridge"}::${
-      process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID || "local"
+    `${process.env.NEXT_PUBLIC_FIREBASE_API_KEY || "AIzaSyACNjqketTNaRu7xRrZs5WD3Lt08-L9_DA"}::${
+      process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID || "reactvolunteer-60c39"
     }::session_hmac_v1`
   );
 }

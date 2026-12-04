@@ -6,11 +6,13 @@ const GOOGLE_CERTS_URL =
 let cachedCerts = null;
 let cachedCertsExpiry = 0;
 
+const DEFAULT_PROJECT_ID = "reactvolunteer-60c39";
+
 function getSessionSecret() {
   return (
     process.env.SESSION_SECRET ||
-    `${process.env.NEXT_PUBLIC_FIREBASE_API_KEY || "impactbridge"}::${
-      process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID || "local"
+    `${process.env.NEXT_PUBLIC_FIREBASE_API_KEY || "AIzaSyACNjqketTNaRu7xRrZs5WD3Lt08-L9_DA"}::${
+      process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID || DEFAULT_PROJECT_ID
     }::session_hmac_v1`
   );
 }
@@ -69,7 +71,7 @@ export async function verifyFirebaseIdToken(idToken) {
     throw new Error("Unsupported JWT algorithm or missing key ID.");
   }
 
-  const projectId = process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID;
+  const projectId = process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID || DEFAULT_PROJECT_ID;
   if (!projectId) {
     throw new Error("Firebase Project ID is not configured on the server.");
   }
@@ -142,7 +144,7 @@ function parseFirestoreRestValue(val) {
  * Reads a user's authoritative role and status from Cloud Firestore REST API using their verified ID token.
  */
 export async function fetchUserDocFromFirestore(uid, idToken) {
-  const projectId = process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID;
+  const projectId = process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID || DEFAULT_PROJECT_ID;
   if (!projectId) return null;
 
   const url = `https://firestore.googleapis.com/v1/projects/${projectId}/databases/(default)/documents/users/${encodeURIComponent(

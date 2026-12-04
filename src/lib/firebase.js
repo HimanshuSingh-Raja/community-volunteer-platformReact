@@ -4,15 +4,15 @@ import { getFirestore } from "firebase/firestore";
 import { getStorage } from "firebase/storage";
 import { getAnalytics, isSupported as isAnalyticsSupported } from "firebase/analytics";
 
-// Configuration from .env.local
+// Uses .env.local if available, with the connected Firebase Web App configuration as fallback
 const firebaseConfig = {
-  apiKey: process.env.NEXT_PUBLIC_FIREBASE_API_KEY,
-  authDomain: process.env.NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN,
-  projectId: process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID,
-  storageBucket: process.env.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET,
-  messagingSenderId: process.env.NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID,
-  appId: process.env.NEXT_PUBLIC_FIREBASE_APP_ID,
-  measurementId: process.env.NEXT_PUBLIC_FIREBASE_MEASUREMENT_ID,
+  apiKey: process.env.NEXT_PUBLIC_FIREBASE_API_KEY || "AIzaSyACNjqketTNaRu7xRrZs5WD3Lt08-L9_DA",
+  authDomain: process.env.NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN || "reactvolunteer-60c39.firebaseapp.com",
+  projectId: process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID || "reactvolunteer-60c39",
+  storageBucket: process.env.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET || "reactvolunteer-60c39.firebasestorage.app",
+  messagingSenderId: process.env.NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID || "421589378573",
+  appId: process.env.NEXT_PUBLIC_FIREBASE_APP_ID || "1:421589378573:web:8a8e26515c68b335e19744",
+  measurementId: process.env.NEXT_PUBLIC_FIREBASE_MEASUREMENT_ID || "G-XNHWLQWZJW",
 };
 
 export const REQUIRED_FIREBASE_ENV_VARS = [
@@ -26,20 +26,20 @@ export const REQUIRED_FIREBASE_ENV_VARS = [
 
 export function getMissingFirebaseConfigKeys() {
   const missing = [];
-  if (!process.env.NEXT_PUBLIC_FIREBASE_API_KEY) missing.push("NEXT_PUBLIC_FIREBASE_API_KEY");
-  if (!process.env.NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN) missing.push("NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN");
-  if (!process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID) missing.push("NEXT_PUBLIC_FIREBASE_PROJECT_ID");
-  if (!process.env.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET) missing.push("NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET");
-  if (!process.env.NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID) missing.push("NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID");
-  if (!process.env.NEXT_PUBLIC_FIREBASE_APP_ID) missing.push("NEXT_PUBLIC_FIREBASE_APP_ID");
+  if (!firebaseConfig.apiKey) missing.push("NEXT_PUBLIC_FIREBASE_API_KEY");
+  if (!firebaseConfig.authDomain) missing.push("NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN");
+  if (!firebaseConfig.projectId) missing.push("NEXT_PUBLIC_FIREBASE_PROJECT_ID");
+  if (!firebaseConfig.storageBucket) missing.push("NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET");
+  if (!firebaseConfig.messagingSenderId) missing.push("NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID");
+  if (!firebaseConfig.appId) missing.push("NEXT_PUBLIC_FIREBASE_APP_ID");
   return missing;
 }
 
 export const isRealFirebaseConfigured = Boolean(
-  process.env.NEXT_PUBLIC_FIREBASE_API_KEY &&
-  process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID &&
-  process.env.NEXT_PUBLIC_FIREBASE_APP_ID &&
-  process.env.NEXT_PUBLIC_FIREBASE_API_KEY !== "your_api_key_here"
+  firebaseConfig.apiKey &&
+  firebaseConfig.projectId &&
+  firebaseConfig.appId &&
+  firebaseConfig.apiKey !== "your_api_key_here"
 );
 
 export const isFirebaseConfigured = isRealFirebaseConfigured;
@@ -52,7 +52,16 @@ let analytics = null;
 
 if (isRealFirebaseConfigured) {
   try {
-    app = getApps().length > 0 ? getApp() : initializeApp(firebaseConfig);
+    const existingDefault = getApps().find((a) => a.name === "[DEFAULT]");
+    if (existingDefault && existingDefault.options?.projectId === firebaseConfig.projectId) {
+      app = existingDefault;
+    } else if (existingDefault) {
+      const named = `ib-${firebaseConfig.projectId}`;
+      app = getApps().find((a) => a.name === named) || initializeApp(firebaseConfig, named);
+    } else {
+      app = initializeApp(firebaseConfig);
+    }
+
     auth = getAuth(app);
     db = getFirestore(app);
     storage = getStorage(app);
@@ -68,12 +77,6 @@ if (isRealFirebaseConfigured) {
     }
   } catch (error) {
     console.error("Firebase initialization failed:", error);
-  }
-} else {
-  if (typeof window !== "undefined") {
-    console.info(
-      "Firebase notice: Real Firebase credentials are not yet configured in .env.local. The platform is running in local demonstration mode."
-    );
   }
 }
 
