@@ -88,57 +88,24 @@ class StoreService {
       window.dispatchEvent(new Event("cvp_store_updated"));
     });
 
-    // When Cloud Firestore is configured, listen to real-time snapshots
+    // When Cloud Firestore is configured, only subscribe globally to public-read collections
+    // (campaigns and ngos). Private/role-scoped collections (users, registrations, attendance,
+    // volunteerHours, certificates) are subscribed inside role-scoped hooks in useRealtime.js.
     if (isFirestoreReady()) {
       try {
         const unsubCampaigns = firestoreEvents.subscribeAll((events) => {
-          if (events && events.length > 0) {
+          if (events) {
             saveToStorage(STORAGE_KEYS.EVENTS, events, "campaigns:changed");
           }
         });
         this.unsubscribers.push(unsubCampaigns);
 
         const unsubNgos = firestoreNgos.subscribeAll((ngos) => {
-          if (ngos && ngos.length > 0) {
+          if (ngos) {
             saveToStorage(STORAGE_KEYS.NGOS, ngos, "ngos:changed");
           }
         });
         this.unsubscribers.push(unsubNgos);
-
-        const unsubApps = firestoreApplications.subscribeAll((apps) => {
-          if (apps && apps.length > 0) {
-            saveToStorage(STORAGE_KEYS.APPLICATIONS, apps, "applications:changed");
-          }
-        });
-        this.unsubscribers.push(unsubApps);
-
-        const unsubAtt = firestoreAttendance.subscribeAll((records) => {
-          if (records && records.length > 0) {
-            saveToStorage(STORAGE_KEYS.ATTENDANCE, records, "attendance:changed");
-          }
-        });
-        this.unsubscribers.push(unsubAtt);
-
-        const unsubHours = firestoreHours.subscribeAll((hours) => {
-          if (hours && hours.length > 0) {
-            saveToStorage(STORAGE_KEYS.HOURS, hours, "hours:changed");
-          }
-        });
-        this.unsubscribers.push(unsubHours);
-
-        const unsubCerts = firestoreCertificates.subscribeAll((certs) => {
-          if (certs && certs.length > 0) {
-            saveToStorage(STORAGE_KEYS.CERTIFICATES, certs, "certificates:changed");
-          }
-        });
-        this.unsubscribers.push(unsubCerts);
-
-        const unsubUsers = firestoreUsers.subscribeAll((users) => {
-          if (users && users.length > 0) {
-            saveToStorage(STORAGE_KEYS.USERS, users, "users:changed");
-          }
-        });
-        this.unsubscribers.push(unsubUsers);
       } catch (err) {
         console.warn("Firestore realtime listeners notice:", err);
       }

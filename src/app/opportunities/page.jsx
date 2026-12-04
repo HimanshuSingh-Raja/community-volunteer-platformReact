@@ -25,6 +25,7 @@ export default function OpportunitiesPage() {
   const locationTypes = ["All", "on-site", "remote", "hybrid"];
 
   const filteredEvents = events.filter((e) => {
+    const isApproved = (e.approvalStatus || "approved") === "approved";
     const matchCat = selectedCategory === "All" || e.category === selectedCategory;
     const matchLoc =
       selectedLocationType === "All" || e.locationType.toLowerCase() === selectedLocationType.toLowerCase();
@@ -38,7 +39,7 @@ export default function OpportunitiesPage() {
       e.ngoName.toLowerCase().includes(search.toLowerCase()) ||
       e.skillsRequired.some((s) => s.toLowerCase().includes(search.toLowerCase()));
 
-    return matchCat && matchLoc && matchDate && matchAvail && matchSearch;
+    return isApproved && matchCat && matchLoc && matchDate && matchAvail && matchSearch;
   });
 
   return (

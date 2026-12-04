@@ -106,10 +106,18 @@ export default function VerifyCertificateIndexPage() {
                     <CheckCircle2 className="w-7 h-7" />
                   </div>
                   <div>
-                    <span className="text-[11px] font-bold text-indigo-700 uppercase tracking-wider">
-                      Verified Authentic Credential
+                    <span
+                      className={`text-[11px] font-bold uppercase tracking-wider ${
+                        cert.status === "Revoked" ? "text-rose-700" : "text-indigo-700"
+                      }`}
+                    >
+                      {cert.status === "Revoked"
+                        ? "Revoked Certificate (Invalid)"
+                        : "Verified Authentic Credential"}
                     </span>
-                    <h2 className="text-xl font-bold text-slate-900">{cert.activityName}</h2>
+                    <h2 className="text-xl font-bold text-slate-900">
+                      {cert.activityName || cert.eventName}
+                    </h2>
                     <p className="text-xs text-slate-500 font-mono">ID: {cert.id}</p>
                   </div>
                 </div>

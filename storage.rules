@@ -1,0 +1,55 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function userExists() {
+      return isAuthenticated() &&
+        firestore.exists(/databases/(default)/documents/users/$(request.auth.uid));
+    }
+
+    function getUserRole() {
+      return firestore.get(/databases/(default)/documents/users/$(request.auth.uid)).data.role;
+    }
+
+    function isAdmin() {
+      return userExists() && getUserRole() == 'admin';
+    }
+
+    function isVerifiedNgo() {
+      return userExists() &&
+        getUserRole() == 'ngo' &&
+        firestore.get(/databases/(default)/documents/users/$(request.auth.uid)).data.ngoId is string &&
+        firestore.exists(/databases/(default)/documents/ngos/$(firestore.get(/databases/(default)/documents/users/$(request.auth.uid)).data.ngoId)) &&
+        firestore.get(/databases/(default)/documents/ngos/$(firestore.get(/databases/(default)/documents/users/$(request.auth.uid)).data.ngoId)).data.status in ['verified', 'active'];
+    }
+
+    // Certificates stored under /certificates/{volunteerId}/{eventId}/{fileName}
+    // - Owning volunteer, verified NGOs, and admins can read/download
+    // - Admins and verified NGOs can upload certificate PDFs or images (max 10 MB)
+    // - Only admins can delete stored certificate files
+    match /certificates/{volunteerId}/{allPaths=**} {
+      allow read: if isAuthenticated() && (
+        request.auth.uid == volunteerId ||
+        isVerifiedNgo() ||
+        isAdmin()
+      );
+      allow write: if (isAdmin() || isVerifiedNgo())
+        && request.resource != null
+        && request.resource.size <= 10 * 1024 * 1024
+        && (
+          request.resource.contentType == 'application/pdf' ||
+          request.resource.contentType.matches('image/.*')
+        );
+      allow delete: if isAdmin();
+    }
+
+    // Default deny for all other paths
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}

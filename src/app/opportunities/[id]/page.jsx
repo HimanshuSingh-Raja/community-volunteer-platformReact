@@ -3,7 +3,7 @@
 import React, { useState, useMemo } from "react";
 import { useParams } from "next/navigation";
 import { useAuth } from "@/context/AuthContext";
-import { useRealtimeCampaign, useRealtimeNgo, useRealtimeApplications } from "@/hooks/useRealtime";
+import { useRealtimeCampaign, useRealtimeNgo, useRealtimeApplications, useRealtimeEventRegistrations } from "@/hooks/useRealtime";
 import ApplyModal from "@/components/common/ApplyModal";
 import Link from "next/link";
 import {
@@ -27,12 +27,15 @@ export default function OpportunityDetailsPage() {
   const { event } = useRealtimeCampaign(eventId);
   const { ngo } = useRealtimeNgo(event?.ngoId);
   const { applications } = useRealtimeApplications({ volunteerId: user?.uid });
+  const { registrations } = useRealtimeEventRegistrations({ volunteerId: user?.uid });
   const [applyModalOpen, setApplyModalOpen] = useState(false);
   const [copied, setCopied] = useState(false);
 
-  const hasApplied = useMemo(() => {
-    return Boolean(applications.find((a) => a.eventId === eventId));
-  }, [applications, eventId]);
+  const existingRegistration = useMemo(() => {
+    return registrations.find((r) => r.eventId === eventId) || applications.find((a) => a.eventId === eventId);
+  }, [registrations, applications, eventId]);
+
+  const hasApplied = Boolean(existingRegistration);
 
   if (!event) {
     return (
@@ -259,9 +262,11 @@ export default function OpportunityDetailsPage() {
             {hasApplied ? (
               <div className="p-4 bg-indigo-50 border border-indigo-200 rounded-xl space-y-2 text-center">
                 <CheckCircle2 className="w-6 h-6 text-indigo-600 mx-auto" />
-                <p className="text-xs font-bold text-indigo-900">You have applied for this event</p>
+                <p className="text-xs font-bold text-indigo-900">
+                  Registered ({existingRegistration?.status || "Pending"})
+                </p>
                 <p className="text-[11px] text-indigo-700">
-                  View your application status in your volunteer dashboard.
+                  View your registration status and certificate eligibility in your volunteer dashboard.
                 </p>
                 <Link
                   href="/dashboard/volunteer"
@@ -349,7 +354,6 @@ export default function OpportunityDetailsPage() {
         event={event}
         isOpen={applyModalOpen}
         onClose={() => setApplyModalOpen(false)}
-        onSuccess={() => setApplyModalOpen(false)}
       />
     </div>
   );

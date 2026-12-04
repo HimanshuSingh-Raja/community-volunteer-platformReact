@@ -11,54 +11,67 @@ import {
   firestoreHours,
   firestoreCertificates,
   firestoreUsers,
+  firestoreEventRegistrations,
+  firestoreCertificateApplications,
+  firestoreAnnouncements,
+  firestoreAuditLogs,
+  firestorePlatformConfig,
+  firestoreNotifications,
+  DEFAULT_HOMEPAGE_CONFIG,
+  DEFAULT_PLATFORM_SETTINGS,
   isFirestoreReady,
 } from "@/lib/firestoreService";
 
 /**
  * 1. REAL-TIME CAMPAIGNS HOOK
- * Listens to Firestore onSnapshot and RealtimeBus for immediate updates
- * when campaigns are created, edited, or deleted.
  */
 export function useRealtimeCampaigns(ngoId) {
   const [events, setEvents] = useState(() => {
+    if (isFirestoreReady()) return [];
     return ngoId ? store.getNgoEvents(ngoId) : store.getEvents();
   });
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(() => isFirestoreReady());
   const [error, setError] = useState(null);
 
   useEffect(() => {
-    const refreshLocal = () => {
-      setEvents(ngoId ? store.getNgoEvents(ngoId) : store.getEvents());
-    };
+    if (!isFirestoreReady()) {
+      const refreshLocal = () => {
+        setEvents(ngoId ? store.getNgoEvents(ngoId) : store.getEvents());
+      };
+      refreshLocal();
+      const unsubBus = realtimeBus.subscribe("campaigns:changed", refreshLocal);
+      setLoading(false);
+      return () => unsubBus();
+    }
 
-    refreshLocal();
-
-    // 1. Subscribe to RealtimeBus
-    const unsubBus = realtimeBus.subscribe("campaigns:changed", refreshLocal);
-
-    // 2. Subscribe to Firestore onSnapshot
+    setLoading(true);
     let unsubFirestore;
-    if (isFirestoreReady()) {
-      if (ngoId) {
-        unsubFirestore = firestoreEvents.subscribeByNgo(
-          ngoId,
-          (remoteEvents) => {
-            if (remoteEvents) setEvents(remoteEvents);
-          },
-          (err) => setError(err.message)
-        );
-      } else {
-        unsubFirestore = firestoreEvents.subscribeAll(
-          (remoteEvents) => {
-            if (remoteEvents) setEvents(remoteEvents);
-          },
-          (err) => setError(err.message)
-        );
-      }
+    if (ngoId) {
+      unsubFirestore = firestoreEvents.subscribeByNgo(
+        ngoId,
+        (remoteEvents) => {
+          setEvents(remoteEvents || []);
+          setLoading(false);
+        },
+        (err) => {
+          setError(err.message);
+          setLoading(false);
+        }
+      );
+    } else {
+      unsubFirestore = firestoreEvents.subscribeAll(
+        (remoteEvents) => {
+          setEvents(remoteEvents || []);
+          setLoading(false);
+        },
+        (err) => {
+          setError(err.message);
+          setLoading(false);
+        }
+      );
     }
 
     return () => {
-      unsubBus();
       if (unsubFirestore) unsubFirestore();
     };
   }, [ngoId]);
@@ -70,33 +83,34 @@ export function useRealtimeCampaigns(ngoId) {
  * Single Campaign Real-Time Hook
  */
 export function useRealtimeCampaign(id) {
-  const [event, setEvent] = useState(() => store.getEvent(id) || null);
-  const [loading, setLoading] = useState(false);
+  const [event, setEvent] = useState(() => (isFirestoreReady() ? null : store.getEvent(id) || null));
+  const [loading, setLoading] = useState(() => isFirestoreReady());
   const [error, setError] = useState(null);
 
   useEffect(() => {
     if (!id) return;
-    const refreshLocal = () => {
-      const found = store.getEvent(id);
-      if (found) setEvent(found);
-    };
-
-    refreshLocal();
-
-    const unsubBus = realtimeBus.subscribe("campaigns:changed", refreshLocal);
-    let unsubFirestore;
-    if (isFirestoreReady()) {
-      unsubFirestore = firestoreEvents.subscribe(
-        id,
-        (remoteEvent) => {
-          if (remoteEvent) setEvent(remoteEvent);
-        },
-        (err) => setError(err.message)
-      );
+    if (!isFirestoreReady()) {
+      const refreshLocal = () => setEvent(store.getEvent(id) || null);
+      refreshLocal();
+      const unsubBus = realtimeBus.subscribe("campaigns:changed", refreshLocal);
+      setLoading(false);
+      return () => unsubBus();
     }
 
+    setLoading(true);
+    const unsubFirestore = firestoreEvents.subscribe(
+      id,
+      (remoteEvent) => {
+        setEvent(remoteEvent || null);
+        setLoading(false);
+      },
+      (err) => {
+        setError(err.message);
+        setLoading(false);
+      }
+    );
+
     return () => {
-      unsubBus();
       if (unsubFirestore) unsubFirestore();
     };
   }, [id]);
@@ -106,33 +120,34 @@ export function useRealtimeCampaign(id) {
 
 /**
  * 2. REAL-TIME NGOS HOOK
- * Listens for NGO profile updates and admin status updates
  */
 export function useRealtimeNgos() {
-  const [ngos, setNgos] = useState(() => store.getNgos());
-  const [loading, setLoading] = useState(false);
+  const [ngos, setNgos] = useState(() => (isFirestoreReady() ? [] : store.getNgos()));
+  const [loading, setLoading] = useState(() => isFirestoreReady());
   const [error, setError] = useState(null);
 
   useEffect(() => {
-    const refreshLocal = () => {
-      setNgos(store.getNgos());
-    };
-
-    refreshLocal();
-
-    const unsubBus = realtimeBus.subscribe("ngos:changed", refreshLocal);
-    let unsubFirestore;
-    if (isFirestoreReady()) {
-      unsubFirestore = firestoreNgos.subscribeAll(
-        (remoteNgos) => {
-          if (remoteNgos) setNgos(remoteNgos);
-        },
-        (err) => setError(err.message)
-      );
+    if (!isFirestoreReady()) {
+      const refreshLocal = () => setNgos(store.getNgos());
+      refreshLocal();
+      const unsubBus = realtimeBus.subscribe("ngos:changed", refreshLocal);
+      setLoading(false);
+      return () => unsubBus();
     }
 
+    setLoading(true);
+    const unsubFirestore = firestoreNgos.subscribeAll(
+      (remoteNgos) => {
+        setNgos(remoteNgos || []);
+        setLoading(false);
+      },
+      (err) => {
+        setError(err.message);
+        setLoading(false);
+      }
+    );
+
     return () => {
-      unsubBus();
       if (unsubFirestore) unsubFirestore();
     };
   }, []);
@@ -144,33 +159,34 @@ export function useRealtimeNgos() {
  * Single NGO Real-Time Hook
  */
 export function useRealtimeNgo(id) {
-  const [ngo, setNgo] = useState(() => (id ? store.getNgo(id) || null : null));
-  const [loading, setLoading] = useState(false);
+  const [ngo, setNgo] = useState(() => (id && !isFirestoreReady() ? store.getNgo(id) || null : null));
+  const [loading, setLoading] = useState(() => Boolean(id && isFirestoreReady()));
   const [error, setError] = useState(null);
 
   useEffect(() => {
     if (!id) return;
-    const refreshLocal = () => {
-      const found = store.getNgo(id);
-      if (found) setNgo(found);
-    };
-
-    refreshLocal();
-
-    const unsubBus = realtimeBus.subscribe("ngos:changed", refreshLocal);
-    let unsubFirestore;
-    if (isFirestoreReady()) {
-      unsubFirestore = firestoreNgos.subscribe(
-        id,
-        (remoteNgo) => {
-          if (remoteNgo) setNgo(remoteNgo);
-        },
-        (err) => setError(err.message)
-      );
+    if (!isFirestoreReady()) {
+      const refreshLocal = () => setNgo(store.getNgo(id) || null);
+      refreshLocal();
+      const unsubBus = realtimeBus.subscribe("ngos:changed", refreshLocal);
+      setLoading(false);
+      return () => unsubBus();
     }
 
+    setLoading(true);
+    const unsubFirestore = firestoreNgos.subscribe(
+      id,
+      (remoteNgo) => {
+        setNgo(remoteNgo || null);
+        setLoading(false);
+      },
+      (err) => {
+        setError(err.message);
+        setLoading(false);
+      }
+    );
+
     return () => {
-      unsubBus();
       if (unsubFirestore) unsubFirestore();
     };
   }, [id]);
@@ -179,196 +195,248 @@ export function useRealtimeNgo(id) {
 }
 
 /**
- * 3. REAL-TIME APPLICATIONS HOOK
- * Subscribes to applications for a volunteer or an NGO
+ * 3. REAL-TIME LEGACY APPLICATIONS HOOK
  */
 export function useRealtimeApplications(filter) {
-  const [applications, setApplications] = useState(() => {
-    if (filter?.volunteerId) return store.getVolunteerApplications(filter.volunteerId);
-    if (filter?.ngoId) return store.getNgoApplications(filter.ngoId);
-    return store.getApplications();
-  });
+  const [applications, setApplications] = useState([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
 
   useEffect(() => {
-    const refreshLocal = () => {
-      if (filter?.volunteerId) {
-        setApplications(store.getVolunteerApplications(filter.volunteerId));
-      } else if (filter?.ngoId) {
-        setApplications(store.getNgoApplications(filter.ngoId));
-      } else {
-        setApplications(store.getApplications());
-      }
-    };
+    if (!filter?.volunteerId && !filter?.ngoId && !filter?.all) {
+      setApplications([]);
+      return;
+    }
 
-    refreshLocal();
+    if (!isFirestoreReady()) {
+      const refreshLocal = () => {
+        if (filter?.volunteerId) setApplications(store.getVolunteerApplications(filter.volunteerId));
+        else if (filter?.ngoId) setApplications(store.getNgoApplications(filter.ngoId));
+        else setApplications(store.getApplications());
+      };
+      refreshLocal();
+      const unsubBus = realtimeBus.subscribe("applications:changed", refreshLocal);
+      return () => unsubBus();
+    }
 
-    const unsubBus = realtimeBus.subscribe("applications:changed", refreshLocal);
+    setLoading(true);
     let unsubFirestore;
-    if (isFirestoreReady()) {
-      if (filter?.ngoId) {
-        unsubFirestore = firestoreApplications.subscribeByNgo(
-          filter.ngoId,
-          (apps) => setApplications(apps),
-          (err) => setError(err.message)
-        );
-      } else if (filter?.volunteerId) {
-        unsubFirestore = firestoreApplications.subscribeByVolunteer(
-          filter.volunteerId,
-          (apps) => setApplications(apps),
-          (err) => setError(err.message)
-        );
-      } else {
-        unsubFirestore = firestoreApplications.subscribeAll(
-          (apps) => setApplications(apps),
-          (err) => setError(err.message)
-        );
-      }
+    if (filter?.ngoId) {
+      unsubFirestore = firestoreApplications.subscribeByNgo(
+        filter.ngoId,
+        (apps) => {
+          setApplications(apps);
+          setLoading(false);
+        },
+        (err) => {
+          setError(err.message);
+          setLoading(false);
+        }
+      );
+    } else if (filter?.volunteerId) {
+      unsubFirestore = firestoreApplications.subscribeByVolunteer(
+        filter.volunteerId,
+        (apps) => {
+          setApplications(apps);
+          setLoading(false);
+        },
+        (err) => {
+          setError(err.message);
+          setLoading(false);
+        }
+      );
+    } else {
+      unsubFirestore = firestoreApplications.subscribeAll(
+        (apps) => {
+          setApplications(apps);
+          setLoading(false);
+        },
+        (err) => {
+          setError(err.message);
+          setLoading(false);
+        }
+      );
     }
 
     return () => {
-      unsubBus();
       if (unsubFirestore) unsubFirestore();
     };
-  }, [filter?.volunteerId, filter?.ngoId]);
+  }, [filter?.volunteerId, filter?.ngoId, filter?.all]);
 
   return { applications, loading, error };
 }
 
 /**
- * 4. REAL-TIME ATTENDANCE HOOK
+ * 4. REAL-TIME ATTENDANCE HOOK (Role-scoped)
  */
-export function useRealtimeAttendance(ngoId, volunteerId) {
-  const [attendance, setAttendance] = useState(() => {
-    const all = store.getAttendance();
-    if (ngoId) return all.filter((a) => a.ngoId === ngoId);
-    if (volunteerId) return all.filter((a) => a.volunteerId === volunteerId);
-    return all;
-  });
+export function useRealtimeAttendance(ngoId, volunteerId, all = false) {
+  const [attendance, setAttendance] = useState([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
 
   useEffect(() => {
-    const refreshLocal = () => {
-      const all = store.getAttendance();
-      if (ngoId) setAttendance(all.filter((a) => a.ngoId === ngoId));
-      else if (volunteerId) setAttendance(all.filter((a) => a.volunteerId === volunteerId));
-      else setAttendance(all);
-    };
+    if (!ngoId && !volunteerId && !all) {
+      setAttendance([]);
+      return;
+    }
 
-    refreshLocal();
+    if (!isFirestoreReady()) {
+      const refreshLocal = () => {
+        const list = store.getAttendance();
+        if (ngoId) setAttendance(list.filter((a) => a.ngoId === ngoId));
+        else if (volunteerId) setAttendance(list.filter((a) => a.volunteerId === volunteerId));
+        else setAttendance(list);
+      };
+      refreshLocal();
+      const unsubBus = realtimeBus.subscribe("attendance:changed", refreshLocal);
+      return () => unsubBus();
+    }
 
-    const unsubBus = realtimeBus.subscribe("attendance:changed", refreshLocal);
+    setLoading(true);
     let unsubFirestore;
-    if (isFirestoreReady()) {
-      if (ngoId) {
-        unsubFirestore = firestoreAttendance.subscribeByNgo(
-          ngoId,
-          (records) => setAttendance(records),
-          (err) => setError(err.message)
-        );
-      } else if (volunteerId) {
-        unsubFirestore = firestoreAttendance.subscribeByVolunteer(
-          volunteerId,
-          (records) => setAttendance(records),
-          (err) => setError(err.message)
-        );
-      } else {
-        unsubFirestore = firestoreAttendance.subscribeAll(
-          (records) => setAttendance(records),
-          (err) => setError(err.message)
-        );
-      }
+    if (ngoId) {
+      unsubFirestore = firestoreAttendance.subscribeByNgo(
+        ngoId,
+        (records) => {
+          setAttendance(records);
+          setLoading(false);
+        },
+        (err) => {
+          setError(err.message);
+          setLoading(false);
+        }
+      );
+    } else if (volunteerId) {
+      unsubFirestore = firestoreAttendance.subscribeByVolunteer(
+        volunteerId,
+        (records) => {
+          setAttendance(records);
+          setLoading(false);
+        },
+        (err) => {
+          setError(err.message);
+          setLoading(false);
+        }
+      );
+    } else {
+      unsubFirestore = firestoreAttendance.subscribeAll(
+        (records) => {
+          setAttendance(records);
+          setLoading(false);
+        },
+        (err) => {
+          setError(err.message);
+          setLoading(false);
+        }
+      );
     }
 
     return () => {
-      unsubBus();
       if (unsubFirestore) unsubFirestore();
     };
-  }, [ngoId, volunteerId]);
+  }, [ngoId, volunteerId, all]);
 
   return { attendance, loading, error };
 }
 
 /**
- * 5. REAL-TIME VOLUNTEER HOURS & DYNAMIC MONTHLY ANALYTICS HOOK
- * Automatically computes monthly statistics from actual database records!
+ * 5. REAL-TIME VOLUNTEER HOURS & DYNAMIC MONTHLY ANALYTICS HOOK (Role-scoped)
  */
-export function useRealtimeVolunteerHours(volunteerId) {
-  const [hoursList, setHoursList] = useState(() => {
-    return volunteerId ? store.getVolunteerHours(volunteerId) : store.getHours();
-  });
+export function useRealtimeVolunteerHours(volunteerId, { ngoId, all = false } = {}) {
+  const [hoursList, setHoursList] = useState([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
 
   useEffect(() => {
-    const refreshLocal = () => {
-      setHoursList(volunteerId ? store.getVolunteerHours(volunteerId) : store.getHours());
-    };
+    if (!volunteerId && !ngoId && !all) {
+      setHoursList([]);
+      return;
+    }
 
-    refreshLocal();
+    if (!isFirestoreReady()) {
+      const refreshLocal = () => {
+        const list = store.getHours();
+        if (volunteerId) setHoursList(list.filter((h) => h.volunteerId === volunteerId));
+        else if (ngoId) setHoursList(list.filter((h) => h.ngoId === ngoId));
+        else setHoursList(list);
+      };
+      refreshLocal();
+      const unsubBus = realtimeBus.subscribe("hours:changed", refreshLocal);
+      return () => unsubBus();
+    }
 
-    const unsubBus = realtimeBus.subscribe("hours:changed", refreshLocal);
+    setLoading(true);
     let unsubFirestore;
-    if (isFirestoreReady()) {
-      if (volunteerId) {
-        unsubFirestore = firestoreHours.subscribeByVolunteer(
-          volunteerId,
-          (hours) => setHoursList(hours),
-          (err) => setError(err.message)
-        );
-      } else {
-        unsubFirestore = firestoreHours.subscribeAll(
-          (hours) => setHoursList(hours),
-          (err) => setError(err.message)
-        );
-      }
+    if (volunteerId) {
+      unsubFirestore = firestoreHours.subscribeByVolunteer(
+        volunteerId,
+        (hours) => {
+          setHoursList(hours);
+          setLoading(false);
+        },
+        (err) => {
+          setError(err.message);
+          setLoading(false);
+        }
+      );
+    } else if (ngoId) {
+      unsubFirestore = firestoreHours.subscribeByNgo(
+        ngoId,
+        (hours) => {
+          setHoursList(hours);
+          setLoading(false);
+        },
+        (err) => {
+          setError(err.message);
+          setLoading(false);
+        }
+      );
+    } else {
+      unsubFirestore = firestoreHours.subscribeAll(
+        (hours) => {
+          setHoursList(hours);
+          setLoading(false);
+        },
+        (err) => {
+          setError(err.message);
+          setLoading(false);
+        }
+      );
     }
 
     return () => {
-      unsubBus();
       if (unsubFirestore) unsubFirestore();
     };
-  }, [volunteerId]);
+  }, [volunteerId, ngoId, all]);
 
-  // Dynamic calculations from actual records
   const totalVerifiedHours = useMemo(() => {
     return hoursList.reduce((acc, h) => acc + (h.isVerified ? Number(h.hours) || 0 : 0), 0);
   }, [hoursList]);
 
-  // Compute monthly analytics dynamically from real timestamps
   const monthlyData = useMemo(() => {
     const monthNames = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
     const monthTotals = {};
-
-    // Initialize the last 4 calendar months
     const now = new Date();
     const activeMonths = [];
-    for (let i = 3; i >= 0; i--) {
+    for (let i = 5; i >= 0; i--) {
       const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
       const m = monthNames[d.getMonth()];
       activeMonths.push(m);
       monthTotals[m] = 0;
     }
 
-    // Accumulate actual verified hours by month
     hoursList.forEach((h) => {
       if (h.isVerified && (h.date || h.verifiedAt || h.createdAt)) {
-        try {
-          const dateStr = h.date || h.verifiedAt || h.createdAt || "";
-          const d = new Date(dateStr);
-          if (!isNaN(d.getTime())) {
-            const m = monthNames[d.getMonth()];
-            if (monthTotals[m] !== undefined) {
-              monthTotals[m] += Number(h.hours) || 0;
-            } else {
-              monthTotals[m] = Number(h.hours) || 0;
-              if (!activeMonths.includes(m)) activeMonths.push(m);
-            }
+        const dateStr = h.date || h.verifiedAt || h.createdAt || "";
+        const d = new Date(dateStr);
+        if (!isNaN(d.getTime())) {
+          const m = monthNames[d.getMonth()];
+          if (monthTotals[m] !== undefined) {
+            monthTotals[m] += Number(h.hours) || 0;
+          } else {
+            monthTotals[m] = Number(h.hours) || 0;
+            if (!activeMonths.includes(m)) activeMonths.push(m);
           }
-        } catch (e) {
-          // ignore date parse errors
         }
       }
     });
@@ -383,67 +451,83 @@ export function useRealtimeVolunteerHours(volunteerId) {
 }
 
 /**
- * 6. REAL-TIME CERTIFICATES HOOK
+ * 6. REAL-TIME CERTIFICATES HOOK (Role-scoped)
  */
-export function useRealtimeCertificates(volunteerId, ngoId) {
-  const [certificates, setCertificates] = useState(() => {
-    const all = store.getCertificates();
-    if (volunteerId) return all.filter((c) => c.volunteerId === volunteerId);
-    if (ngoId) return all.filter((c) => c.ngoId === ngoId);
-    return all;
-  });
+export function useRealtimeCertificates(volunteerId, ngoId, all = false) {
+  const [certificates, setCertificates] = useState([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
 
   useEffect(() => {
-    const refreshLocal = () => {
-      const all = store.getCertificates();
-      if (volunteerId) setCertificates(all.filter((c) => c.volunteerId === volunteerId));
-      else if (ngoId) setCertificates(all.filter((c) => c.ngoId === ngoId));
-      else setCertificates(all);
-    };
+    if (!volunteerId && !ngoId && !all) {
+      setCertificates([]);
+      return;
+    }
 
-    refreshLocal();
+    if (!isFirestoreReady()) {
+      const refreshLocal = () => {
+        const list = store.getCertificates();
+        if (volunteerId) setCertificates(list.filter((c) => c.volunteerId === volunteerId));
+        else if (ngoId) setCertificates(list.filter((c) => c.ngoId === ngoId));
+        else setCertificates(list);
+      };
+      refreshLocal();
+      const unsubBus = realtimeBus.subscribe("certificates:changed", refreshLocal);
+      return () => unsubBus();
+    }
 
-    const unsubBus = realtimeBus.subscribe("certificates:changed", refreshLocal);
+    setLoading(true);
     let unsubFirestore;
-    if (isFirestoreReady()) {
-      if (volunteerId) {
-        unsubFirestore = firestoreCertificates.subscribeByVolunteer(
-          volunteerId,
-          (certs) => setCertificates(certs),
-          (err) => setError(err.message)
-        );
-      } else if (ngoId) {
-        unsubFirestore = firestoreCertificates.subscribeByNgo(
-          ngoId,
-          (certs) => setCertificates(certs),
-          (err) => setError(err.message)
-        );
-      } else {
-        unsubFirestore = firestoreCertificates.subscribeAll(
-          (certs) => setCertificates(certs),
-          (err) => setError(err.message)
-        );
-      }
+    if (volunteerId) {
+      unsubFirestore = firestoreCertificates.subscribeByVolunteer(
+        volunteerId,
+        (certs) => {
+          setCertificates(certs);
+          setLoading(false);
+        },
+        (err) => {
+          setError(err.message);
+          setLoading(false);
+        }
+      );
+    } else if (ngoId) {
+      unsubFirestore = firestoreCertificates.subscribeByNgo(
+        ngoId,
+        (certs) => {
+          setCertificates(certs);
+          setLoading(false);
+        },
+        (err) => {
+          setError(err.message);
+          setLoading(false);
+        }
+      );
+    } else {
+      unsubFirestore = firestoreCertificates.subscribeAll(
+        (certs) => {
+          setCertificates(certs);
+          setLoading(false);
+        },
+        (err) => {
+          setError(err.message);
+          setLoading(false);
+        }
+      );
     }
 
     return () => {
-      unsubBus();
       if (unsubFirestore) unsubFirestore();
     };
-  }, [volunteerId, ngoId]);
+  }, [volunteerId, ngoId, all]);
 
   return { certificates, loading, error };
 }
 
 /**
- * Single Certificate Lookup Hook with Real-time & Firestore Lookup
+ * Single Certificate Lookup Hook
  */
 export function useRealtimeCertificate(id) {
-  const [certificate, setCertificate] = useState(() => {
-    return id ? store.getCertificateById(id) || null : null;
-  });
+  const [certificate, setCertificate] = useState(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
 
@@ -453,33 +537,30 @@ export function useRealtimeCertificate(id) {
 
     const performLookup = async () => {
       setLoading(true);
-      const local = store.getCertificateById(id);
-      if (local && isMounted) {
-        setCertificate(local);
+      if (!isFirestoreReady()) {
+        const local = store.getCertificateById(id);
+        if (isMounted) setCertificate(local || null);
+        if (isMounted) setLoading(false);
+        return;
       }
 
-      if (isFirestoreReady()) {
-        try {
-          const remote = await firestoreCertificates.get(id);
-          if (remote && isMounted) {
-            setCertificate(remote);
-          }
-        } catch (e) {
-          if (isMounted) setError(e.message);
-        }
+      try {
+        const remote = await firestoreCertificates.get(id);
+        if (isMounted) setCertificate(remote || null);
+      } catch (e) {
+        if (isMounted) setError(e.message);
       }
       if (isMounted) setLoading(false);
     };
 
     performLookup();
 
-    const unsubBus = realtimeBus.subscribe("certificates:changed", performLookup);
     let unsubFirestore;
     if (isFirestoreReady()) {
       unsubFirestore = firestoreCertificates.subscribe(
         id,
         (cert) => {
-          if (cert && isMounted) setCertificate(cert);
+          if (isMounted) setCertificate(cert || null);
         },
         (err) => setError(err.message)
       );
@@ -487,7 +568,6 @@ export function useRealtimeCertificate(id) {
 
     return () => {
       isMounted = false;
-      unsubBus();
       if (unsubFirestore) unsubFirestore();
     };
   }, [id]);
@@ -496,36 +576,275 @@ export function useRealtimeCertificate(id) {
 }
 
 /**
- * 7. REAL-TIME USERS HOOK (For Administrative Monitoring)
+ * 7. REAL-TIME USERS HOOK (Admin-only!)
  */
-export function useRealtimeUsers() {
-  const [users, setUsers] = useState(() => store.getUsers());
+export function useRealtimeUsers({ enabled = true } = {}) {
+  const [users, setUsers] = useState([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
 
   useEffect(() => {
-    const refreshLocal = () => {
-      setUsers(store.getUsers());
-    };
-
-    refreshLocal();
-
-    const unsubBus = realtimeBus.subscribe("users:changed", refreshLocal);
-    let unsubFirestore;
-    if (isFirestoreReady()) {
-      unsubFirestore = firestoreUsers.subscribeAll(
-        (remoteUsers) => {
-          if (remoteUsers) setUsers(remoteUsers);
-        },
-        (err) => setError(err.message)
-      );
+    if (!enabled) {
+      setUsers([]);
+      return;
     }
 
+    if (!isFirestoreReady()) {
+      const refreshLocal = () => setUsers(store.getUsers());
+      refreshLocal();
+      const unsubBus = realtimeBus.subscribe("users:changed", refreshLocal);
+      return () => unsubBus();
+    }
+
+    setLoading(true);
+    const unsubFirestore = firestoreUsers.subscribeAll(
+      (remoteUsers) => {
+        setUsers(remoteUsers || []);
+        setLoading(false);
+      },
+      (err) => {
+        setError(err.message);
+        setLoading(false);
+      }
+    );
+
     return () => {
-      unsubBus();
       if (unsubFirestore) unsubFirestore();
+    };
+  }, [enabled]);
+
+  return { users, loading, error };
+}
+
+/**
+ * 8. REAL-TIME EVENT REGISTRATIONS HOOK (Role-scoped: Admin, NGO, or Volunteer)
+ */
+export function useRealtimeEventRegistrations({ volunteerId, ngoId, all = false } = {}) {
+  const [registrations, setRegistrations] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
+
+  useEffect(() => {
+    if (!isFirestoreReady()) {
+      setLoading(false);
+      return;
+    }
+
+    if (!all && !volunteerId && !ngoId) {
+      setRegistrations([]);
+      setLoading(false);
+      return;
+    }
+
+    setLoading(true);
+    setError(null);
+
+    const unsub = all
+      ? firestoreEventRegistrations.subscribeAll(
+          (items) => {
+            setRegistrations(items);
+            setLoading(false);
+          },
+          (err) => {
+            setError(err?.message || "Failed to load registrations.");
+            setLoading(false);
+          }
+        )
+      : ngoId
+      ? firestoreEventRegistrations.subscribeByNgo(
+          ngoId,
+          (items) => {
+            setRegistrations(items);
+            setLoading(false);
+          },
+          (err) => {
+            setError(err?.message || "Failed to load NGO registrations.");
+            setLoading(false);
+          }
+        )
+      : firestoreEventRegistrations.subscribeByVolunteer(
+          volunteerId,
+          (items) => {
+            setRegistrations(items);
+            setLoading(false);
+          },
+          (err) => {
+            setError(err?.message || "Failed to load your registrations.");
+            setLoading(false);
+          }
+        );
+
+    return () => {
+      if (unsub) unsub();
+    };
+  }, [volunteerId, ngoId, all]);
+
+  return { registrations, loading, error };
+}
+
+/**
+ * 9. REAL-TIME CERTIFICATE APPLICATIONS HOOK
+ */
+export function useRealtimeCertificateApplications({ volunteerId, all = false } = {}) {
+  const [certificateApplications, setCertificateApplications] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
+
+  useEffect(() => {
+    if (!isFirestoreReady()) {
+      setLoading(false);
+      return;
+    }
+
+    if (!all && !volunteerId) {
+      setCertificateApplications([]);
+      setLoading(false);
+      return;
+    }
+
+    setLoading(true);
+    setError(null);
+
+    const unsub = all
+      ? firestoreCertificateApplications.subscribeAll(
+          (items) => {
+            setCertificateApplications(items);
+            setLoading(false);
+          },
+          (err) => {
+            setError(err?.message || "Failed to load certificate applications.");
+            setLoading(false);
+          }
+        )
+      : firestoreCertificateApplications.subscribeByVolunteer(
+          volunteerId,
+          (items) => {
+            setCertificateApplications(items);
+            setLoading(false);
+          },
+          (err) => {
+            setError(err?.message || "Failed to load your certificate applications.");
+            setLoading(false);
+          }
+        );
+
+    return () => {
+      if (unsub) unsub();
+    };
+  }, [volunteerId, all]);
+
+  return { certificateApplications, loading, error };
+}
+
+/**
+ * 10. REAL-TIME ANNOUNCEMENTS HOOK
+ */
+export function useRealtimeAnnouncements() {
+  const [announcements, setAnnouncements] = useState([]);
+  const [loading, setLoading] = useState(() => isFirestoreReady());
+
+  useEffect(() => {
+    if (!isFirestoreReady()) {
+      setLoading(false);
+      return;
+    }
+    const unsub = firestoreAnnouncements.subscribeAll(
+      (list) => {
+        setAnnouncements(list);
+        setLoading(false);
+      },
+      () => setLoading(false)
+    );
+    return () => {
+      if (unsub) unsub();
     };
   }, []);
 
-  return { users, loading, error };
+  return { announcements, loading };
+}
+
+/**
+ * 11. REAL-TIME AUDIT LOGS HOOK (Admin-only)
+ */
+export function useRealtimeAuditLogs({ enabled = false } = {}) {
+  const [auditLogs, setAuditLogs] = useState([]);
+  const [loading, setLoading] = useState(false);
+
+  useEffect(() => {
+    if (!enabled || !isFirestoreReady()) {
+      setAuditLogs([]);
+      return;
+    }
+    setLoading(true);
+    const unsub = firestoreAuditLogs.subscribeAll(
+      (logs) => {
+        setAuditLogs(logs);
+        setLoading(false);
+      },
+      () => setLoading(false)
+    );
+    return () => {
+      if (unsub) unsub();
+    };
+  }, [enabled]);
+
+  return { auditLogs, loading };
+}
+
+/**
+ * 12. REAL-TIME PLATFORM CONFIG HOOK
+ */
+export function useRealtimePlatformConfig() {
+  const [homepageConfig, setHomepageConfig] = useState(DEFAULT_HOMEPAGE_CONFIG);
+  const [platformSettings, setPlatformSettings] = useState(DEFAULT_PLATFORM_SETTINGS);
+
+  useEffect(() => {
+    const unsubHome = firestorePlatformConfig.subscribeDoc(
+      "homepage",
+      DEFAULT_HOMEPAGE_CONFIG,
+      setHomepageConfig
+    );
+    const unsubGen = firestorePlatformConfig.subscribeDoc(
+      "general",
+      DEFAULT_PLATFORM_SETTINGS,
+      setPlatformSettings
+    );
+    return () => {
+      if (unsubHome) unsubHome();
+      if (unsubGen) unsubGen();
+    };
+  }, []);
+
+  return { homepageConfig, platformSettings };
+}
+
+/**
+ * 13. REAL-TIME NOTIFICATIONS HOOK (User-scoped)
+ */
+export function useRealtimeNotifications(userId) {
+  const [notifications, setNotifications] = useState([]);
+
+  useEffect(() => {
+    if (!userId) {
+      setNotifications([]);
+      return;
+    }
+
+    if (!isFirestoreReady()) {
+      setNotifications(store.getNotifications(userId));
+      return;
+    }
+
+    const unsub = firestoreNotifications.subscribeByUser(userId, (items) => {
+      const sorted = [...items].sort(
+        (a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0)
+      );
+      setNotifications(sorted);
+    });
+    return () => {
+      if (unsub) unsub();
+    };
+  }, [userId]);
+
+  return { notifications };
 }

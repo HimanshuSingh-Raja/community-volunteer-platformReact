@@ -1,18 +1,44 @@
 "use client";
 
-import React from "react";
+import React, { useState, useEffect } from "react";
 import DashboardSidebar from "@/components/dashboard/DashboardSidebar";
 import { useAuth } from "@/context/AuthContext";
 import Link from "next/link";
-import { ShieldAlert, Lock, ArrowLeft } from "lucide-react";
+import { ShieldAlert, Lock, ArrowLeft, Ban } from "lucide-react";
 
 export default function NgoDashboardLayout({ children }) {
-  const { user, role, ngo, loading } = useAuth();
+  const { user, role, ngo, loading, verifyRoleAccess } = useAuth();
+  const [verifying, setVerifying] = useState(true);
+  const [isAuthorized, setIsAuthorized] = useState(false);
 
-  if (loading) {
+  useEffect(() => {
+    let mounted = true;
+    const check = async () => {
+      if (loading) return;
+      if (!user || (role !== "ngo" && role !== "admin")) {
+        if (mounted) {
+          setIsAuthorized(false);
+          setVerifying(false);
+        }
+        return;
+      }
+      const ok = await verifyRoleAccess(["ngo", "admin"]);
+      if (mounted) {
+        setIsAuthorized(ok);
+        setVerifying(false);
+      }
+    };
+    check();
+    return () => {
+      mounted = false;
+    };
+  }, [user, role, loading, verifyRoleAccess]);
+
+  if (loading || verifying) {
     return (
-      <div className="min-h-[60vh] flex items-center justify-center">
+      <div className="min-h-[60vh] flex flex-col items-center justify-center gap-3">
         <div className="w-8 h-8 border-4 border-primary border-t-transparent rounded-full animate-spin" />
+        <p className="text-xs text-slate-500 font-medium">Verifying NGO authorization...</p>
       </div>
     );
   }
@@ -39,8 +65,7 @@ export default function NgoDashboardLayout({ children }) {
     );
   }
 
-  // Strict Authorization Guard: Non-NGO users (except platform admin) cannot access
-  if (role !== "ngo" && role !== "admin") {
+  if ((role !== "ngo" && role !== "admin") || !isAuthorized) {
     return (
       <div className="max-w-lg mx-auto my-20 p-8 bg-white rounded-3xl border border-rose-200 shadow-elevated text-center space-y-4">
         <div className="w-14 h-14 bg-rose-50 text-rose-600 rounded-2xl flex items-center justify-center mx-auto">
@@ -79,8 +104,20 @@ export default function NgoDashboardLayout({ children }) {
             <div>
               <strong className="font-bold block">Organization Verification Pending</strong>
               <span>
-                Your registration for <strong>{ngo.name}</strong> is currently pending administrator verification.
-                Your initiatives will appear publicly once approved by platform administrators.
+                Your registration for <strong>{ngo.name}</strong> is awaiting platform administrator approval.
+                Publishing events, approving registrations, verifying hours, and issuing certificates unlock once approved.
+              </span>
+            </div>
+          </div>
+        )}
+
+        {ngo && (ngo.status === "suspended" || ngo.status === "rejected") && (
+          <div className="mb-6 p-4 bg-rose-50 border border-rose-300 rounded-2xl flex items-start gap-3 text-xs text-rose-900">
+            <Ban className="w-5 h-5 text-rose-600 shrink-0 mt-0.5" />
+            <div>
+              <strong className="font-bold block capitalize">Organization Account {ngo.status}</strong>
+              <span>
+                Your organization ({ngo.name}) is currently <strong>{ngo.status}</strong>. Please contact platform administrators for assistance.
               </span>
             </div>
           </div>

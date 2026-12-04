@@ -2,9 +2,14 @@
 
 import React, { useState } from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useAuth } from "@/context/AuthContext";
-import { store } from "@/lib/store";
+import {
+  useRealtimeEventRegistrations,
+  useRealtimeCertificateApplications,
+  useRealtimeCertificates,
+  useRealtimeNgos,
+} from "@/hooks/useRealtime";
 import {
   LayoutDashboard,
   Calendar,
@@ -23,33 +28,63 @@ import {
   Menu,
   X,
   Compass,
+  ClipboardList,
+  Globe,
+  Settings,
 } from "lucide-react";
 
 export default function DashboardSidebar() {
   const pathname = usePathname();
+  const router = useRouter();
   const { user, role, ngo, logout } = useAuth();
   const [mobileOpen, setMobileOpen] = useState(false);
 
+  const { registrations } = useRealtimeEventRegistrations({
+    all: role === "admin",
+    ngoId: role === "ngo" ? ngo?.id : undefined,
+  });
+  const { certificateApplications } = useRealtimeCertificateApplications({
+    all: role === "admin",
+  });
+  const { certificates: myCerts } = useRealtimeCertificates(
+    role === "volunteer" ? user?.uid : undefined
+  );
+  const { ngos } = useRealtimeNgos();
+
   if (!user) return null;
 
-  // Compute live badges
-  const pendingApps = role === "ngo" && ngo
-    ? store.getNgoApplications(ngo.id).filter((a) => a.status === "pending").length
-    : 0;
+  const pendingApps =
+    role === "ngo"
+      ? registrations.filter((r) => r.status === "Pending").length
+      : 0;
 
-  const pendingNgos = role === "admin"
-    ? store.getNgos().filter((n) => n.status === "pending").length
-    : 0;
+  const pendingRegistrationsCount =
+    role === "admin"
+      ? registrations.filter((r) => r.status === "Pending").length
+      : 0;
 
-  const myCertificatesCount = role === "volunteer"
-    ? store.getVolunteerCertificates(user.uid).length
-    : 0;
+  const pendingCertRequestsCount =
+    role === "admin"
+      ? certificateApplications.filter((c) => c.status === "Pending").length
+      : 0;
+
+  const pendingNgos =
+    role === "admin"
+      ? ngos.filter((n) => n.status === "pending").length
+      : 0;
+
+  const myCertificatesCount = role === "volunteer" ? myCerts.length : 0;
 
   const volunteerLinks = [
     { href: "/dashboard/volunteer", label: "Dashboard Overview", icon: LayoutDashboard },
-    { href: "/opportunities", label: "Explore Opportunities", icon: Compass },
-    { href: "/dashboard/volunteer/history", label: "Hours & History", icon: Clock },
-    { href: "/dashboard/volunteer/certificates", label: "My Certificates", icon: Award, badge: myCertificatesCount },
+    { href: "/opportunities", label: "Available Opportunities", icon: Compass },
+    { href: "/dashboard/volunteer/history", label: "Hours & Attendance", icon: Clock },
+    {
+      href: "/dashboard/volunteer/certificates",
+      label: "My Certificates",
+      icon: Award,
+      badge: myCertificatesCount,
+    },
     { href: "/dashboard/volunteer/profile", label: "My Profile & Skills", icon: User },
   ];
 
@@ -57,30 +92,53 @@ export default function DashboardSidebar() {
     { href: "/dashboard/ngo", label: "NGO Overview", icon: LayoutDashboard },
     { href: "/dashboard/ngo/events", label: "Manage Events", icon: Calendar },
     { href: "/dashboard/ngo/events/new", label: "Create New Event", icon: PlusCircle },
-    { href: "/dashboard/ngo/applications", label: "Volunteer Applications", icon: Users, badge: pendingApps },
-    { href: "/dashboard/ngo/attendance", label: "Attendance & Hours", icon: CheckCircle },
-    { href: "/dashboard/ngo/certificates", label: "Issue Certificates", icon: Award },
+    {
+      href: "/dashboard/ngo/applications",
+      label: "Volunteer Applications",
+      icon: Users,
+      badge: pendingApps,
+    },
+    { href: "/dashboard/ngo/attendance", label: "Time & Attendance", icon: CheckCircle },
+    { href: "/dashboard/ngo/certificates", label: "Certificates", icon: Award },
     { href: "/dashboard/ngo/profile", label: "Organization Profile", icon: Building2 },
   ];
 
   const adminLinks = [
     { href: "/dashboard/admin", label: "Platform Overview", icon: BarChart3 },
-    { href: "/dashboard/admin/ngos", label: "NGO Approvals", icon: ShieldCheck, badge: pendingNgos },
-    { href: "/dashboard/admin/users", label: "User Management", icon: Users },
-    { href: "/dashboard/admin/events", label: "All Activities", icon: Calendar },
-    { href: "/dashboard/admin/certificates", label: "Certificate Audits", icon: FileCheck2 },
+    {
+      href: "/dashboard/admin/ngos",
+      label: "NGO Management",
+      icon: ShieldCheck,
+      badge: pendingNgos,
+    },
+    { href: "/dashboard/admin/users", label: "Volunteers & Users", icon: Users },
+    { href: "/dashboard/admin/events", label: "Event Management", icon: Calendar },
+    {
+      href: "/dashboard/admin/registrations",
+      label: "Event Registrations",
+      icon: ClipboardList,
+      badge: pendingRegistrationsCount,
+    },
+    {
+      href: "/dashboard/admin/certificates",
+      label: "Certificates",
+      icon: FileCheck2,
+      badge: pendingCertRequestsCount,
+    },
+    { href: "/dashboard/admin/website", label: "Website & CMS", icon: Globe },
+    { href: "/dashboard/admin/settings", label: "Settings & Audit Logs", icon: Settings },
   ];
 
   const links =
-    role === "admin"
-      ? adminLinks
-      : role === "ngo"
-      ? ngoLinks
-      : volunteerLinks;
+    role === "admin" ? adminLinks : role === "ngo" ? ngoLinks : volunteerLinks;
+
+  const handleLogout = async () => {
+    await logout();
+    router.push("/auth/login");
+  };
 
   const sidebarContent = (
     <div className="flex flex-col h-full bg-white border-r border-slate-200">
-      {/* User Mini Profile Header */}
       <div className="p-4 border-b border-slate-100 flex items-center gap-3">
         <img
           src={
@@ -111,7 +169,6 @@ export default function DashboardSidebar() {
         </div>
       </div>
 
-      {/* Navigation List */}
       <div className="flex-1 py-4 px-3 space-y-1 overflow-y-auto">
         {links.map((item) => {
           const isActive = pathname === item.href;
@@ -152,7 +209,6 @@ export default function DashboardSidebar() {
         })}
       </div>
 
-      {/* Bottom Actions */}
       <div className="p-3 border-t border-slate-100 space-y-1">
         <Link
           href="/"
@@ -162,7 +218,7 @@ export default function DashboardSidebar() {
           Back to Public Site
         </Link>
         <button
-          onClick={logout}
+          onClick={handleLogout}
           className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-medium text-rose-600 hover:bg-rose-50 transition-colors"
         >
           <LogOut className="w-4 h-4 text-rose-500" />
@@ -174,7 +230,6 @@ export default function DashboardSidebar() {
 
   return (
     <>
-      {/* Mobile Drawer Trigger Bar */}
       <div className="lg:hidden bg-white border-b border-slate-200 px-4 py-2 flex items-center justify-between">
         <div className="flex items-center gap-2">
           <span className="text-xs font-bold text-slate-900 capitalize">{role} Portal</span>
@@ -187,7 +242,6 @@ export default function DashboardSidebar() {
         </button>
       </div>
 
-      {/* Mobile Overlay */}
       {mobileOpen && (
         <div className="lg:hidden fixed inset-0 z-50 flex">
           <div
@@ -200,7 +254,6 @@ export default function DashboardSidebar() {
         </div>
       )}
 
-      {/* Desktop Persistent Sidebar */}
       <aside className="hidden lg:block w-64 shrink-0 self-stretch sticky top-16 h-[calc(100vh-4rem)]">
         {sidebarContent}
       </aside>

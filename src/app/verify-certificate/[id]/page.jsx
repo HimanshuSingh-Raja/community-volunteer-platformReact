@@ -128,20 +128,37 @@ export default function CertificateVerificationPage() {
       {cert ? (
         <div className="bg-white rounded-3xl border border-slate-200 shadow-elevated overflow-hidden animate-in fade-in duration-200">
           {/* Top Verification Status Banner */}
-          <div className="bg-indigo-700 text-white p-6 sm:p-8 text-center space-y-2 relative overflow-hidden">
-            <div className="w-14 h-14 bg-white/10 rounded-full flex items-center justify-center mx-auto mb-2 border border-white/20">
-              <CheckCircle2 className="w-8 h-8 text-indigo-200" />
+          {cert.status === "Revoked" ? (
+            <div className="bg-rose-700 text-white p-6 sm:p-8 text-center space-y-2 relative overflow-hidden">
+              <div className="w-14 h-14 bg-white/10 rounded-full flex items-center justify-center mx-auto mb-2 border border-white/20">
+                <AlertTriangle className="w-8 h-8 text-rose-200" />
+              </div>
+              <span className="text-xs uppercase tracking-widest text-rose-200 font-bold">
+                Credential Revoked
+              </span>
+              <h2 className="text-xl sm:text-2xl font-extrabold text-white">
+                This Certificate Is No Longer Valid
+              </h2>
+              <p className="text-xs text-rose-100 max-w-md mx-auto">
+                {cert.revocationReason || "This credential was revoked by platform administrators."}
+              </p>
             </div>
-            <span className="text-xs uppercase tracking-widest text-indigo-200 font-bold">
-              Verification Successful
-            </span>
-            <h2 className="text-xl sm:text-2xl font-extrabold text-white">
-              Official Credential Authenticated
-            </h2>
-            <p className="text-xs text-indigo-100 max-w-md mx-auto">
-              This certificate was issued by an authenticated NGO partner and corresponds to verified volunteer attendance.
-            </p>
-          </div>
+          ) : (
+            <div className="bg-indigo-700 text-white p-6 sm:p-8 text-center space-y-2 relative overflow-hidden">
+              <div className="w-14 h-14 bg-white/10 rounded-full flex items-center justify-center mx-auto mb-2 border border-white/20">
+                <CheckCircle2 className="w-8 h-8 text-indigo-200" />
+              </div>
+              <span className="text-xs uppercase tracking-widest text-indigo-200 font-bold">
+                Verification Successful
+              </span>
+              <h2 className="text-xl sm:text-2xl font-extrabold text-white">
+                Official Credential Authenticated
+              </h2>
+              <p className="text-xs text-indigo-100 max-w-md mx-auto">
+                This certificate was issued by an authenticated NGO partner and corresponds to verified volunteer attendance.
+              </p>
+            </div>
+          )}
 
           {/* Certificate Credential Details */}
           <div className="p-6 sm:p-10 space-y-8">

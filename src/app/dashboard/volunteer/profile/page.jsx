@@ -1,20 +1,33 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import { useAuth } from "@/context/AuthContext";
+import { useRealtimeVolunteerHours } from "@/hooks/useRealtime";
 import { CheckCircle2, Plus, X } from "lucide-react";
 
 export default function VolunteerProfilePage() {
   const { user, updateCurrentUser } = useAuth();
+  const { totalVerifiedHours } = useRealtimeVolunteerHours(user?.uid);
 
   const [displayName, setDisplayName] = useState(user?.displayName || "");
   const [phoneNumber, setPhoneNumber] = useState(user?.phoneNumber || "");
   const [gender, setGender] = useState(user?.gender || "");
   const [location, setLocation] = useState(user?.location || "");
   const [bio, setBio] = useState(user?.bio || "");
-  const [skills, setSkills] = useState(user?.skills || ["Teamwork", "First Aid"]);
+  const [skills, setSkills] = useState(user?.skills || ["Teamwork", "Community Outreach"]);
   const [newSkill, setNewSkill] = useState("");
   const [saved, setSaved] = useState(false);
+
+  useEffect(() => {
+    if (user) {
+      setDisplayName(user.displayName || "");
+      setPhoneNumber(user.phoneNumber || "");
+      setGender(user.gender || "");
+      setLocation(user.location || "");
+      setBio(user.bio || "");
+      if (user.skills) setSkills(user.skills);
+    }
+  }, [user]);
 
   if (!user) return null;
 
@@ -30,9 +43,9 @@ export default function VolunteerProfilePage() {
     setSkills(skills.filter((s) => s !== skillToRemove));
   };
 
-  const handleSave = (e) => {
+  const handleSave = async (e) => {
     e.preventDefault();
-    updateCurrentUser({
+    await updateCurrentUser({
       displayName,
       phoneNumber,
       gender,
@@ -47,21 +60,23 @@ export default function VolunteerProfilePage() {
   return (
     <div className="max-w-3xl space-y-6">
       <div>
-        <h1 className="text-2xl font-bold text-slate-900 tracking-tight">Volunteer Profile & Skills</h1>
+        <h1 className="text-2xl font-bold text-slate-900 tracking-tight">Volunteer Profile &amp; Skills</h1>
         <p className="text-xs text-slate-500 mt-1">
-          Keep your volunteer credentials and skills up to date so NGOs can match you with the right opportunities.
+          Keep your volunteer profile and skills up to date in Cloud Firestore.
         </p>
       </div>
 
       {saved && (
         <div className="p-4 bg-indigo-50 border border-indigo-200 rounded-xl text-indigo-800 text-xs flex items-center gap-2">
           <CheckCircle2 className="w-4 h-4 text-indigo-600" />
-          <span>Profile changes saved successfully!</span>
+          <span>Profile changes saved to Firestore!</span>
         </div>
       )}
 
-      <form onSubmit={handleSave} className="bg-white rounded-2xl p-6 sm:p-8 border border-slate-200 shadow-subtle space-y-6">
-        {/* Avatar & Basic meta */}
+      <form
+        onSubmit={handleSave}
+        className="bg-white rounded-2xl p-6 sm:p-8 border border-slate-200 shadow-subtle space-y-6"
+      >
         <div className="flex items-center gap-4 pb-6 border-b border-slate-100">
           <img
             src={
@@ -75,7 +90,7 @@ export default function VolunteerProfilePage() {
             <h3 className="text-base font-bold text-slate-900">{user.displayName}</h3>
             <p className="text-xs text-slate-500">{user.email}</p>
             <span className="text-[10px] text-indigo-700 bg-indigo-50 px-2 py-0.5 rounded font-semibold mt-1 inline-block">
-              {user.totalHours || 0} Total Verified Hours
+              {totalVerifiedHours} Total Verified Hours
             </span>
           </div>
         </div>
@@ -88,10 +103,9 @@ export default function VolunteerProfilePage() {
               required
               value={displayName}
               onChange={(e) => setDisplayName(e.target.value)}
-              className="w-full text-xs px-3 py-2.5 border border-slate-200 rounded-xl text-slate-800 focus:outline-none focus:border-primary"
+              className="w-full text-xs px-3 py-2.5 border border-slate-200 rounded-xl"
             />
           </div>
-
           <div>
             <label className="block text-xs font-semibold text-slate-700 mb-1">Email (Permanent)</label>
             <input
@@ -110,17 +124,15 @@ export default function VolunteerProfilePage() {
               type="tel"
               value={phoneNumber}
               onChange={(e) => setPhoneNumber(e.target.value)}
-              placeholder="+1 (555) 000-0000"
-              className="w-full text-xs px-3 py-2.5 border border-slate-200 rounded-xl text-slate-800 focus:outline-none focus:border-primary"
+              className="w-full text-xs px-3 py-2.5 border border-slate-200 rounded-xl"
             />
           </div>
-
           <div>
             <label className="block text-xs font-semibold text-slate-700 mb-1">Gender</label>
             <select
               value={gender}
               onChange={(e) => setGender(e.target.value)}
-              className="w-full text-xs px-3 py-2.5 border border-slate-200 rounded-xl text-slate-800 bg-white focus:outline-none focus:border-primary"
+              className="w-full text-xs px-3 py-2.5 border border-slate-200 rounded-xl bg-white"
             >
               <option value="">-- Select Gender --</option>
               <option value="Male">Male</option>
@@ -129,35 +141,29 @@ export default function VolunteerProfilePage() {
               <option value="Prefer not to say">Prefer not to say</option>
             </select>
           </div>
-
           <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1">Current City / Location</label>
+            <label className="block text-xs font-semibold text-slate-700 mb-1">Location</label>
             <input
               type="text"
               value={location}
               onChange={(e) => setLocation(e.target.value)}
-              placeholder="San Francisco, CA"
-              className="w-full text-xs px-3 py-2.5 border border-slate-200 rounded-xl text-slate-800 focus:outline-none focus:border-primary"
+              className="w-full text-xs px-3 py-2.5 border border-slate-200 rounded-xl"
             />
           </div>
         </div>
 
         <div>
-          <label className="block text-xs font-semibold text-slate-700 mb-1">About You / Volunteer Bio</label>
+          <label className="block text-xs font-semibold text-slate-700 mb-1">Volunteer Bio</label>
           <textarea
             rows={3}
             value={bio}
             onChange={(e) => setBio(e.target.value)}
-            placeholder="Share what motivates you to volunteer and past community projects..."
-            className="w-full text-xs px-3 py-2.5 border border-slate-200 rounded-xl text-slate-800 focus:outline-none focus:border-primary"
+            className="w-full text-xs px-3 py-2.5 border border-slate-200 rounded-xl"
           />
         </div>
 
-        {/* Skills Tag Management */}
         <div className="space-y-2 pt-2">
-          <label className="block text-xs font-semibold text-slate-700">
-            Skills & Specializations (Included on applications & certificates)
-          </label>
+          <label className="block text-xs font-semibold text-slate-700">Skills &amp; Specializations</label>
           <div className="flex flex-wrap gap-2 mb-2">
             {skills.map((skill) => (
               <span
@@ -165,11 +171,7 @@ export default function VolunteerProfilePage() {
                 className="inline-flex items-center gap-1.5 text-xs bg-indigo-50 text-indigo-900 border border-indigo-200/80 px-3 py-1 rounded-full font-medium"
               >
                 {skill}
-                <button
-                  type="button"
-                  onClick={() => handleRemoveSkill(skill)}
-                  className="hover:text-rose-600"
-                >
+                <button type="button" onClick={() => handleRemoveSkill(skill)} className="hover:text-rose-600">
                   <X className="w-3.5 h-3.5" />
                 </button>
               </span>
@@ -181,8 +183,8 @@ export default function VolunteerProfilePage() {
               type="text"
               value={newSkill}
               onChange={(e) => setNewSkill(e.target.value)}
-              placeholder="e.g. Wildlife First Aid, Spanish Translation, Gardening..."
-              className="flex-1 text-xs px-3 py-2 border border-slate-200 rounded-xl focus:outline-none focus:border-primary"
+              placeholder="e.g. Wildlife First Aid, Teaching..."
+              className="flex-1 text-xs px-3 py-2 border border-slate-200 rounded-xl"
             />
             <button
               type="button"
@@ -197,7 +199,7 @@ export default function VolunteerProfilePage() {
         <div className="pt-4 border-t border-slate-100 flex justify-end">
           <button
             type="submit"
-            className="px-6 py-2.5 bg-primary hover:bg-primary-dark text-white rounded-xl text-xs font-semibold shadow-sm transition-colors"
+            className="px-6 py-2.5 bg-primary hover:bg-primary-dark text-white rounded-xl text-xs font-semibold shadow-sm"
           >
             Save Profile Changes
           </button>

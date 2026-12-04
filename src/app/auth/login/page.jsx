@@ -12,18 +12,15 @@ import {
   Mail,
   AlertCircle,
   ArrowRight,
-  ShieldCheck,
-  Building2,
-  User,
   Eye,
   EyeOff,
+  ShieldCheck,
 } from "lucide-react";
 
 export default function LoginPage() {
   const router = useRouter();
   const {
     login,
-    quickSwitchRole,
     loginWithGoogle,
     completeGoogleRegistration,
     pendingGoogleUser,
@@ -37,6 +34,13 @@ export default function LoginPage() {
   const [googleLoading, setGoogleLoading] = useState(false);
   const [error, setError] = useState(null);
   const [isRoleModalOpen, setIsRoleModalOpen] = useState(false);
+
+  const redirectByRole = (userRole) => {
+    if (userRole === "admin") router.push("/dashboard/admin");
+    else if (userRole === "ngo") router.push("/dashboard/ngo");
+    else if (userRole === "volunteer") router.push("/dashboard/volunteer");
+    else router.push("/");
+  };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -53,21 +57,11 @@ export default function LoginPage() {
     }
 
     setLoading(true);
-
     const res = await login(email, password);
     setLoading(false);
 
     if (res.success && res.user) {
-      const userRole = res.user.role;
-      if (userRole === "admin") {
-        router.push("/dashboard/admin");
-      } else if (userRole === "ngo") {
-        router.push("/dashboard/ngo");
-      } else if (userRole === "volunteer") {
-        router.push("/dashboard/volunteer");
-      } else {
-        router.push("/");
-      }
+      redirectByRole(res.user.role);
     } else if (res.success) {
       router.push("/dashboard/volunteer");
     } else {
@@ -90,14 +84,7 @@ export default function LoginPage() {
     if (res.isNewUser && res.pendingUser) {
       setIsRoleModalOpen(true);
     } else if (res.user) {
-      // Existing Google user: Redirect based on retrieved role without overwriting
-      if (res.user.role === "admin") {
-        router.push("/dashboard/admin");
-      } else if (res.user.role === "ngo") {
-        router.push("/dashboard/ngo");
-      } else {
-        router.push("/dashboard/volunteer");
-      }
+      redirectByRole(res.user.role);
     }
   };
 
@@ -105,25 +92,10 @@ export default function LoginPage() {
     const res = await completeGoogleRegistration(role, extraData);
     if (res.success && res.user) {
       setIsRoleModalOpen(false);
-      if (role === "ngo") {
-        router.push("/dashboard/ngo");
-      } else {
-        router.push("/dashboard/volunteer");
-      }
+      redirectByRole(res.user.role);
     } else {
       setError(res.error || "Failed to complete account registration.");
     }
-  };
-
-  const handleDemoLogin = (targetRole) => {
-    if (process.env.NODE_ENV === "production") {
-      console.warn("Security Policy: Demo quick login is disabled in production.");
-      return;
-    }
-    quickSwitchRole(targetRole);
-    if (targetRole === "admin") router.push("/dashboard/admin");
-    else if (targetRole === "ngo") router.push("/dashboard/ngo");
-    else router.push("/dashboard/volunteer");
   };
 
   return (
@@ -140,55 +112,10 @@ export default function LoginPage() {
           </Link>
           <h2 className="text-2xl font-bold text-slate-900">Sign in to your account</h2>
           <p className="text-xs text-slate-500">
-            Welcome back! Continue with Google or sign in with your credentials.
+            Role-based access for Volunteers, NGOs, and Platform Administrators.
           </p>
         </div>
 
-        {/* 1-Click Demo Testing Box (Development / Academic Evaluation Only) */}
-        {process.env.NODE_ENV !== "production" && (
-          <div className="bg-indigo-50/70 border border-indigo-200/80 rounded-2xl p-4 space-y-2.5">
-            <div className="flex items-center justify-between text-xs text-indigo-900 font-bold">
-              <span className="flex items-center gap-1.5">
-                <ShieldCheck className="w-4 h-4 text-indigo-600" /> 1-Click Demo Login
-              </span>
-              <span className="text-[10px] text-indigo-700 bg-indigo-100 px-2 py-0.5 rounded-full">
-                Testing Mode
-              </span>
-            </div>
-            <p className="text-[11px] text-slate-600">
-              Click any role to test its specific features, permissions, and dashboards:
-            </p>
-
-            <div className="grid grid-cols-3 gap-2 pt-1">
-              <button
-                type="button"
-                onClick={() => handleDemoLogin("volunteer")}
-                className="py-2 px-2 bg-white hover:bg-indigo-100/60 border border-indigo-300 rounded-xl text-xs font-semibold text-indigo-900 flex flex-col items-center gap-1 transition-all shadow-subtle"
-              >
-                <User className="w-4 h-4 text-accent" />
-                <span>Volunteer</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => handleDemoLogin("ngo")}
-                className="py-2 px-2 bg-white hover:bg-indigo-100/60 border border-indigo-300 rounded-xl text-xs font-semibold text-indigo-900 flex flex-col items-center gap-1 transition-all shadow-subtle"
-              >
-                <Building2 className="w-4 h-4 text-primary" />
-                <span>NGO Admin</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => handleDemoLogin("admin")}
-                className="py-2 px-2 bg-white hover:bg-purple-100/60 border border-purple-300 rounded-xl text-xs font-semibold text-purple-900 flex flex-col items-center gap-1 transition-all shadow-subtle"
-              >
-                <ShieldCheck className="w-4 h-4 text-purple-600" />
-                <span>Super Admin</span>
-              </button>
-            </div>
-          </div>
-        )}
-
-        {/* Main Card */}
         <div className="bg-white rounded-2xl p-6 sm:p-8 shadow-subtle border border-slate-200 space-y-5">
           {error && (
             <div className="p-3.5 bg-rose-50 border border-rose-200 rounded-xl text-rose-700 text-xs flex items-start gap-2.5 animate-in fade-in duration-150">
@@ -197,7 +124,6 @@ export default function LoginPage() {
             </div>
           )}
 
-          {/* Continue with Google Button */}
           <GoogleAuthButton
             onClick={handleGoogleSignIn}
             loading={googleLoading}
@@ -224,7 +150,7 @@ export default function LoginPage() {
                   required
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  placeholder="volunteer@community.org"
+                  placeholder="you@organization.org"
                   className="w-full text-xs pl-9 pr-3 py-2.5 border border-slate-200 rounded-xl text-slate-800 focus:outline-none focus:border-primary transition-colors"
                 />
               </div>
@@ -275,7 +201,12 @@ export default function LoginPage() {
               )}
             </button>
 
-            <div className="text-center pt-2">
+            <div className="flex items-center justify-center gap-1.5 text-[11px] text-slate-400 pt-1">
+              <ShieldCheck className="w-3.5 h-3.5 text-teal-600" />
+              <span>Protected by Firebase Auth &amp; Server RBAC</span>
+            </div>
+
+            <div className="text-center pt-1">
               <span className="text-xs text-slate-500">Don&apos;t have an account? </span>
               <Link
                 href="/auth/signup"
@@ -288,7 +219,6 @@ export default function LoginPage() {
         </div>
       </div>
 
-      {/* Role Selection Modal for New Google Users */}
       {pendingGoogleUser && (
         <GoogleRoleModal
           isOpen={isRoleModalOpen}

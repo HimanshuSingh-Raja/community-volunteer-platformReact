@@ -1,18 +1,45 @@
 "use client";
 
-import React from "react";
+import React, { useState, useEffect } from "react";
 import DashboardSidebar from "@/components/dashboard/DashboardSidebar";
 import { useAuth } from "@/context/AuthContext";
 import Link from "next/link";
 import { ShieldAlert, Lock, ArrowLeft } from "lucide-react";
 
 export default function AdminDashboardLayout({ children }) {
-  const { user, role, loading } = useAuth();
+  const { user, role, loading, verifyAdminAccess } = useAuth();
+  const [verifyingAdmin, setVerifyingAdmin] = useState(true);
+  const [isAuthorizedAdmin, setIsAuthorizedAdmin] = useState(false);
 
-  if (loading) {
+  useEffect(() => {
+    let mounted = true;
+    const checkAdmin = async () => {
+      if (loading) return;
+      if (!user || role !== "admin") {
+        if (mounted) {
+          setIsAuthorizedAdmin(false);
+          setVerifyingAdmin(false);
+        }
+        return;
+      }
+      setVerifyingAdmin(true);
+      const verified = await verifyAdminAccess();
+      if (mounted) {
+        setIsAuthorizedAdmin(verified);
+        setVerifyingAdmin(false);
+      }
+    };
+    checkAdmin();
+    return () => {
+      mounted = false;
+    };
+  }, [user, role, loading, verifyAdminAccess]);
+
+  if (loading || verifyingAdmin) {
     return (
-      <div className="min-h-[60vh] flex items-center justify-center">
+      <div className="min-h-[60vh] flex flex-col items-center justify-center gap-3">
         <div className="w-8 h-8 border-4 border-primary border-t-transparent rounded-full animate-spin" />
+        <p className="text-xs text-slate-500 font-medium">Verifying administrator authorization...</p>
       </div>
     );
   }
@@ -25,7 +52,7 @@ export default function AdminDashboardLayout({ children }) {
         </div>
         <h2 className="text-xl font-extrabold text-slate-900">Administrator Access Required</h2>
         <p className="text-xs text-slate-600">
-          Please sign in with administrator credentials to access platform governance tools.
+          Please sign in with authorized administrator credentials to access platform governance tools.
         </p>
         <div className="pt-2">
           <Link
@@ -39,8 +66,8 @@ export default function AdminDashboardLayout({ children }) {
     );
   }
 
-  // Strict Authorization Guard: Non-admins are completely denied access
-  if (role !== "admin") {
+  // Strict Authorization Guard: Verified against Firebase Auth + Firestore user role
+  if (role !== "admin" || !isAuthorizedAdmin) {
     return (
       <div className="max-w-lg mx-auto my-20 p-8 bg-white rounded-3xl border border-rose-200 shadow-elevated text-center space-y-4">
         <div className="w-14 h-14 bg-rose-50 text-rose-600 rounded-2xl flex items-center justify-center mx-auto">
@@ -48,7 +75,7 @@ export default function AdminDashboardLayout({ children }) {
         </div>
         <h2 className="text-xl font-extrabold text-slate-900">403 – Access Denied</h2>
         <p className="text-xs text-slate-600 leading-relaxed">
-          Administrator privileges are strictly required to view this area.
+          Administrator privileges verified by Firebase Authentication &amp; Firestore are strictly required to view this area.
           Your current session is authenticated as <strong className="capitalize text-slate-800">{role || "unauthorized"}</strong>.
         </p>
         <div className="pt-2 flex justify-center gap-3">

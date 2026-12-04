@@ -1,6 +1,6 @@
 import { jsPDF } from "jspdf";
 
-export const generateCertificatePDF = (cert) => {
+export const buildCertificatePDFDoc = (cert) => {
   // Landscape A4: 297mm x 210mm
   const doc = new jsPDF({
     orientation: "landscape",
@@ -61,24 +61,31 @@ export const generateCertificatePDF = (cert) => {
   doc.setTextColor(255, 255, 255);
   doc.text("CVP", pageWidth / 2, 35, { align: "center" });
 
+  const orgName = cert.ngoName || "ImpactBridge Partner NGO";
+  const activityTitle = cert.eventName || cert.activityName || "Community Volunteering";
+  const certTitle = cert.certificateName || "CERTIFICATE OF EXCELLENCE";
+  const volName = cert.volunteerName || "Volunteer";
+  const hoursVal = cert.totalVerifiedHours ?? cert.totalHours ?? 0;
+  const dateVal = cert.completionDate || cert.issueDate || cert.issuedAt || new Date().toISOString();
+
   // Organization Header
   doc.setFont("helvetica", "normal");
   doc.setFontSize(11);
   doc.setTextColor(100, 116, 139);
-  doc.text("COMMUNITY VOLUNTEER PLATFORM & " + cert.ngoName.toUpperCase(), pageWidth / 2, 50, {
+  doc.text("COMMUNITY VOLUNTEER PLATFORM & " + orgName.toUpperCase(), pageWidth / 2, 50, {
     align: "center",
   });
 
   // Certificate Title
   doc.setFont("times", "bold");
-  doc.setFontSize(26);
+  doc.setFontSize(24);
   doc.setTextColor(49, 46, 129);
-  doc.text("CERTIFICATE OF EXCELLENCE", pageWidth / 2, 63, { align: "center" });
+  doc.text(certTitle.toUpperCase(), pageWidth / 2, 63, { align: "center", maxWidth: 240 });
 
   doc.setFont("helvetica", "normal");
   doc.setFontSize(10);
   doc.setTextColor(13, 148, 136);
-  doc.text("FOR EXEMPLARY COMMUNITY SERVICE & SOCIAL IMPACT", pageWidth / 2, 70, {
+  doc.text("FOR EXEMPLARY COMMUNITY SERVICE & SOCIAL IMPACT", pageWidth / 2, 71, {
     align: "center",
   });
 
@@ -94,7 +101,7 @@ export const generateCertificatePDF = (cert) => {
   doc.setFont("times", "bold");
   doc.setFontSize(28);
   doc.setTextColor(49, 46, 129);
-  doc.text(cert.volunteerName, pageWidth / 2, 100, { align: "center" });
+  doc.text(volName, pageWidth / 2, 100, { align: "center" });
 
   // Underline for name
   doc.setDrawColor(203, 213, 225);
@@ -115,26 +122,29 @@ export const generateCertificatePDF = (cert) => {
   doc.setFont("helvetica", "bold");
   doc.setFontSize(14);
   doc.setTextColor(67, 56, 202);
-  doc.text(`"${cert.activityName}"`, pageWidth / 2, 124, {
+  doc.text(`"${activityTitle}"`, pageWidth / 2, 124, {
     align: "center",
+    maxWidth: 230,
   });
 
   // Verified Hours and Date Pill
   doc.setFillColor(238, 242, 255); // light indigo bg
   doc.setDrawColor(199, 210, 254);
-  doc.roundedRect(pageWidth / 2 - 80, 132, 160, 14, 3, 3, "FD");
+  doc.roundedRect(pageWidth / 2 - 85, 132, 170, 14, 3, 3, "FD");
 
   doc.setFont("helvetica", "bold");
   doc.setFontSize(10);
   doc.setTextColor(49, 46, 129);
-  doc.text(
-    `TOTAL VERIFIED HOURS: ${cert.totalVerifiedHours} HOURS   |   COMPLETION DATE: ${new Date(
-      cert.completionDate
-    ).toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric" })}`,
-    pageWidth / 2,
-    141,
-    { align: "center" }
-  );
+  const formattedDate = new Date(dateVal).toLocaleDateString("en-US", {
+    year: "numeric",
+    month: "long",
+    day: "numeric",
+  });
+  const pillText =
+    hoursVal > 0
+      ? `TOTAL VERIFIED HOURS: ${hoursVal} HOURS   |   DATE: ${formattedDate}`
+      : `VERIFIED PARTICIPATION   |   ISSUED: ${formattedDate}`;
+  doc.text(pillText, pageWidth / 2, 141, { align: "center" });
 
   // Signatures Section
   const leftSigX = 55;
@@ -159,7 +169,7 @@ export const generateCertificatePDF = (cert) => {
   doc.setFont("helvetica", "normal");
   doc.setFontSize(8);
   doc.setTextColor(100, 116, 139);
-  doc.text(cert.ngoName, leftSigX, sigY + 9, { align: "center" });
+  doc.text(orgName, leftSigX, sigY + 9, { align: "center" });
 
   // Center Official Seal
   doc.setDrawColor(13, 148, 136);
@@ -177,7 +187,7 @@ export const generateCertificatePDF = (cert) => {
   doc.setFont("times", "italic");
   doc.setFontSize(13);
   doc.setTextColor(67, 56, 202);
-  doc.text("Alexander Vance", rightSigX, sigY - 3, { align: "center" });
+  doc.text(cert.issuedBy || "Alexander Vance", rightSigX, sigY - 3, { align: "center" });
 
   doc.setFont("helvetica", "bold");
   doc.setFontSize(9);
@@ -193,12 +203,72 @@ export const generateCertificatePDF = (cert) => {
   doc.setFontSize(8);
   doc.setTextColor(148, 163, 184);
   doc.text(
-    `Certificate ID: ${cert.id}  |  Verification Code: ${cert.verificationCode}  |  Verify online at communityvolunteer.org/verify`,
+    `Certificate ID: ${cert.id}  |  Verification Code: ${cert.verificationCode || "VERIFIED"}  |  ImpactBridge Registry`,
     pageWidth / 2,
     196,
     { align: "center" }
   );
 
+  return doc;
+};
+
+export const generateCertificatePDF = (cert) => {
+  const doc = buildCertificatePDFDoc(cert);
+  const volName = cert.volunteerName || "Volunteer";
   // Trigger browser download
-  doc.save(`${cert.volunteerName.replace(/\s+/g, "_")}_Certificate_${cert.id}.pdf`);
+  doc.save(`${volName.replace(/\s+/g, "_")}_Certificate_${cert.id}.pdf`);
+};
+
+export const getCertificatePDFBlob = (cert) => {
+  const doc = buildCertificatePDFDoc(cert);
+  return doc.output("blob");
+};
+
+/**
+ * Downloads an issued certificate as a PDF.
+ * If an admin uploaded a PDF/image file to Firebase Storage, attempts to download/convert it to PDF;
+ * falls back cleanly to generating the official landscape A4 certificate PDF.
+ */
+export const downloadCertificateAsPDF = async (cert) => {
+  const fileUrl = cert.fileUrl || cert.certificateUrl;
+  const safeVolName = (cert.volunteerName || "Volunteer").replace(/\s+/g, "_");
+  const targetFilename = `${safeVolName}_Certificate_${cert.id}.pdf`;
+
+  if (fileUrl) {
+    try {
+      const response = await fetch(fileUrl);
+      if (response.ok) {
+        const blob = await response.blob();
+        if (blob.type === "application/pdf" || fileUrl.toLowerCase().includes(".pdf")) {
+          const blobUrl = URL.createObjectURL(blob);
+          const link = document.createElement("a");
+          link.href = blobUrl;
+          link.download = targetFilename;
+          document.body.appendChild(link);
+          link.click();
+          document.body.removeChild(link);
+          URL.revokeObjectURL(blobUrl);
+          return;
+        }
+
+        if (blob.type.startsWith("image/")) {
+          const dataUrl = await new Promise((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onloadend = () => resolve(reader.result);
+            reader.onerror = reject;
+            reader.readAsDataURL(blob);
+          });
+          const doc = new jsPDF({ orientation: "landscape", unit: "mm", format: "a4" });
+          const imgFormat = blob.type.includes("png") ? "PNG" : "JPEG";
+          doc.addImage(dataUrl, imgFormat, 10, 10, 277, 190);
+          doc.save(targetFilename);
+          return;
+        }
+      }
+    } catch (err) {
+      console.warn("Direct Storage fetch fallback to generated PDF:", err?.message);
+    }
+  }
+
+  generateCertificatePDF(cert);
 };

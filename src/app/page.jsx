@@ -1,9 +1,14 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useMemo } from "react";
 import Link from "next/link";
-import { store } from "@/lib/store";
+import {
+  useRealtimeCampaigns,
+  useRealtimeNgos,
+  useRealtimePlatformConfig,
+} from "@/hooks/useRealtime";
 import OpportunityCard from "@/components/common/OpportunityCard";
+import AnnouncementBanner from "@/components/common/AnnouncementBanner";
 import {
   Search,
   Users,
@@ -21,14 +26,9 @@ import {
 } from "lucide-react";
 
 export default function HomePage() {
-  const [events, setEvents] = useState([]);
-  const [ngos, setNgos] = useState([]);
-  const [stats, setStats] = useState({
-    totalVolunteers: 2840,
-    totalNgos: 142,
-    totalHoursCompleted: 18450,
-    certificatesIssued: 3210,
-  });
+  const { events } = useRealtimeCampaigns();
+  const { ngos: allNgos } = useRealtimeNgos();
+  const { homepageConfig } = useRealtimePlatformConfig();
 
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedCategory, setSelectedCategory] = useState("All");
@@ -42,34 +42,30 @@ export default function HomePage() {
     "Community Development",
   ];
 
-  const loadData = () => {
-    setEvents(store.getEvents());
-    setNgos(store.getNgos().filter((n) => n.status === "verified"));
-    const liveStats = store.getLivePlatformStats();
-    setStats({
-      totalVolunteers: liveStats.totalVolunteers,
-      totalNgos: liveStats.totalNgos,
-      totalHoursCompleted: liveStats.totalHoursCompleted,
-      certificatesIssued: liveStats.certificatesIssued,
-    });
-  };
+  const ngos = useMemo(() => allNgos.filter((n) => n.status === "verified"), [allNgos]);
 
-  useEffect(() => {
-    loadData();
-    window.addEventListener("cvp_store_updated", loadData);
-    return () => window.removeEventListener("cvp_store_updated", loadData);
-  }, []);
+  const stats = useMemo(() => {
+    const totalRegistrations = events.reduce((acc, e) => acc + (Number(e.registeredCount) || 0), 0);
+    const totalNgoHours = ngos.reduce((acc, n) => acc + (Number(n.totalHoursDelivered) || 0), 0);
+    return {
+      totalVolunteers: totalRegistrations,
+      totalNgos: ngos.length,
+      totalHoursCompleted: totalNgoHours,
+      totalEvents: events.length,
+    };
+  }, [events, ngos]);
 
   // Filter events
   const filteredEvents = events.filter((e) => {
+    const isApproved = (e.approvalStatus || "approved") === "approved";
     const matchCat = selectedCategory === "All" || e.category === selectedCategory;
     const matchQuery =
       searchQuery === "" ||
-      e.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      e.city.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      e.ngoName.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      e.description.toLowerCase().includes(searchQuery.toLowerCase());
-    return matchCat && matchQuery && e.status !== "completed";
+      (e.title || "").toLowerCase().includes(searchQuery.toLowerCase()) ||
+      (e.city || "").toLowerCase().includes(searchQuery.toLowerCase()) ||
+      (e.ngoName || "").toLowerCase().includes(searchQuery.toLowerCase()) ||
+      (e.description || "").toLowerCase().includes(searchQuery.toLowerCase());
+    return isApproved && matchCat && matchQuery && e.status !== "completed" && e.status !== "cancelled";
   });
 
   const testimonials = [
@@ -108,21 +104,23 @@ export default function HomePage() {
         <div className="absolute bottom-0 right-1/4 w-96 h-96 bg-teal-400/15 rounded-full blur-3xl pointer-events-none" />
 
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10 text-center space-y-6">
+          <div className="max-w-3xl mx-auto text-left">
+            <AnnouncementBanner role="all" />
+          </div>
           <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white/10 backdrop-blur border border-white/20 text-xs font-semibold text-indigo-200">
             <Sparkles className="w-3.5 h-3.5 text-teal-300" />
-            <span>Connecting Passionate Volunteers with Verified Non-Profits</span>
+            <span>{homepageConfig.heroBadge}</span>
           </div>
 
           <h1 className="text-4xl sm:text-5xl lg:text-6xl font-extrabold tracking-tight max-w-4xl mx-auto leading-tight">
-            Turn Your Good Intentions Into{" "}
+            {homepageConfig.heroTitlePrefix}{" "}
             <span className="text-transparent bg-clip-text bg-gradient-to-r from-cyan-300 via-white to-teal-300">
-              Verified Social Impact
+              {homepageConfig.heroTitleHighlight}
             </span>
           </h1>
 
           <p className="text-base sm:text-lg text-indigo-100/90 max-w-2xl mx-auto leading-relaxed">
-            Discover community initiatives, track your volunteer hours with authenticated NGO verification,
-            and earn tamper-proof digital certificates that prove your contributions.
+            {homepageConfig.heroSubtitle}
           </p>
 
           {/* Quick CTA Buttons */}
@@ -131,13 +129,13 @@ export default function HomePage() {
               href="/opportunities"
               className="px-6 py-3.5 bg-accent hover:bg-accent-hover text-white rounded-xl font-bold text-sm shadow-lg shadow-teal-950/20 flex items-center gap-2 transition-all transform hover:-translate-y-0.5"
             >
-              Explore Volunteer Drives <ArrowRight className="w-4 h-4" />
+              {homepageConfig.primaryCtaText} <ArrowRight className="w-4 h-4" />
             </Link>
             <Link
               href="/auth/signup"
               className="px-6 py-3.5 bg-white/10 hover:bg-white/20 text-white border border-white/20 rounded-xl font-semibold text-sm backdrop-blur transition-all"
             >
-              Register Your NGO
+              {homepageConfig.secondaryCtaText}
             </Link>
           </div>
 
@@ -224,10 +222,10 @@ export default function HomePage() {
               <Award className="w-5 h-5" />
             </div>
             <div className="text-2xl sm:text-3xl font-extrabold text-slate-900">
-              {stats.certificatesIssued.toLocaleString()}
+              {stats.totalEvents.toLocaleString()}
             </div>
             <div className="text-xs font-medium text-slate-500 uppercase tracking-wider">
-              Certificates Issued
+              Active Campaigns
             </div>
           </div>
         </div>
@@ -294,7 +292,7 @@ export default function HomePage() {
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
             {filteredEvents.slice(0, 6).map((event) => (
-              <OpportunityCard key={event.id} event={event} onApplySuccess={loadData} />
+              <OpportunityCard key={event.id} event={event} />
             ))}
           </div>
         )}

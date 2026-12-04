@@ -2,17 +2,17 @@
 
 import React, { useState } from "react";
 import { Download, CheckCircle, ExternalLink, ShieldCheck, Share2 } from "lucide-react";
-import { generateCertificatePDF } from "@/lib/pdfGenerator";
+import { downloadCertificateAsPDF } from "@/lib/pdfGenerator";
 import Link from "next/link";
 
 export default function CertificateCard({ certificate }) {
   const [downloading, setDownloading] = useState(false);
   const [copied, setCopied] = useState(false);
 
-  const handleDownload = () => {
+  const handleDownload = async () => {
     setDownloading(true);
     try {
-      generateCertificatePDF(certificate);
+      await downloadCertificateAsPDF(certificate);
     } catch (e) {
       console.error("PDF download error:", e);
     } finally {
@@ -45,11 +45,16 @@ export default function CertificateCard({ certificate }) {
 
         <div className="mt-4">
           <p className="text-xs uppercase tracking-widest text-indigo-300 font-semibold">
-            {certificate.ngoName}
+            {certificate.ngoName || "ImpactBridge Verified Credential"}
           </p>
           <h3 className="text-lg font-bold text-white mt-1 leading-snug">
-            {certificate.activityName}
+            {certificate.certificateName || certificate.eventName || certificate.activityName}
           </h3>
+          {certificate.certificateName && (certificate.eventName || certificate.activityName) && (
+            <p className="text-xs text-indigo-200 mt-0.5">
+              Event: {certificate.eventName || certificate.activityName}
+            </p>
+          )}
         </div>
       </div>
 

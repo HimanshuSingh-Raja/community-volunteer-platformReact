@@ -3,32 +3,17 @@
 import React, { useState, useEffect, useRef } from "react";
 import { Bell, Check, Clock, ExternalLink } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
+import { useRealtimeNotifications } from "@/hooks/useRealtime";
+import { firestoreNotifications, isFirestoreReady } from "@/lib/firestoreService";
 import { store } from "@/lib/store";
 import Link from "next/link";
 
 export default function NotificationBell() {
   const { user } = useAuth();
-  const [notifications, setNotifications] = useState([]);
+  const { notifications } = useRealtimeNotifications(user?.uid);
   const [isOpen, setIsOpen] = useState(false);
   const dropdownRef = useRef(null);
 
-  const loadNotifs = () => {
-    if (user) {
-      setNotifications(store.getNotifications(user.uid));
-    } else {
-      setNotifications([]);
-    }
-  };
-
-  useEffect(() => {
-    loadNotifs();
-
-    const handleUpdate = () => loadNotifs();
-    window.addEventListener("cvp_store_updated", handleUpdate);
-    return () => window.removeEventListener("cvp_store_updated", handleUpdate);
-  }, [user]);
-
-  // Click outside to close
   useEffect(() => {
     const handleClickOutside = (e) => {
       if (dropdownRef.current && !dropdownRef.current.contains(e.target)) {
@@ -43,14 +28,20 @@ export default function NotificationBell() {
 
   const unreadCount = notifications.filter((n) => !n.read).length;
 
-  const handleMarkAllRead = () => {
-    store.markAllNotificationsRead(user.uid);
-    loadNotifs();
+  const handleMarkAllRead = async () => {
+    if (isFirestoreReady()) {
+      await firestoreNotifications.markAllRead(user.uid);
+    } else {
+      store.markAllNotificationsRead(user.uid);
+    }
   };
 
-  const handleItemClick = (id) => {
-    store.markNotificationRead(id);
-    loadNotifs();
+  const handleItemClick = async (id) => {
+    if (isFirestoreReady()) {
+      await firestoreNotifications.markRead(id);
+    } else {
+      store.markNotificationRead(id);
+    }
     setIsOpen(false);
   };
 
@@ -112,10 +103,12 @@ export default function NotificationBell() {
                     </h4>
                     <span className="text-[10px] text-slate-400 flex items-center gap-1 shrink-0">
                       <Clock className="w-3 h-3" />
-                      {new Date(notif.createdAt).toLocaleDateString(undefined, {
-                        month: "short",
-                        day: "numeric",
-                      })}
+                      {notif.createdAt
+                        ? new Date(notif.createdAt).toLocaleDateString(undefined, {
+                            month: "short",
+                            day: "numeric",
+                          })
+                        : ""}
                     </span>
                   </div>
                   <p className="text-xs text-slate-600 mt-1 line-clamp-2">{notif.message}</p>
